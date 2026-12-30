@@ -16,6 +16,6 @@ def _load_environment() -> None:
 if __name__ == "__main__":
     _load_environment()
     configure_logging()
-    host = os.getenv("MCP_HOST", "0.0.0.0")  # noqa: S104
+    host = os.getenv("MCP_HOST", "127.0.0.1")
     port = int(os.getenv("MCP_PORT", "8000"))
-    uvicorn.run(create_http_app(), host=host, port=port)
+    uvicorn.run(create_http_app(), host=host, port=port, proxy_headers=False, access_log=False)
