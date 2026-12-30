@@ -14,15 +14,14 @@ subtracao: Tool = Tool.from_function(
     name="subtracao",
     title="Subtração",
     description=(
-        "Subtract the second number from the first and return the operands "
-        "plus the result."
+        "Subtract the second number from the first and return the operands plus the result."
     ),
     annotations=ToolAnnotations(
         title="Subtração",
-        readOnlyHint=True,
-        destructiveHint=False,
-        idempotentHint=True,
-        openWorldHint=False,
+        read_only_hint=True,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
     ),
     output_schema={
         "type": "object",

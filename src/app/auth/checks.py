@@ -1,4 +1,4 @@
-from fastmcp.server.auth.authorization import AuthCheck, AuthContext
+from fastmcp.utilities.authorization import AuthCheck, AuthContext
 
 
 def require_roles(*roles: str) -> AuthCheck:
