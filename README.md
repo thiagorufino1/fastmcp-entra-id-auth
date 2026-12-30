@@ -39,7 +39,7 @@ Group changes take effect as Entra propagates them and issues new tokens. An exi
 
 ### 2. Install and run
 
-Use Python 3.11, 3.12, or 3.13 and [uv](https://docs.astral.sh/uv/) 0.14. Run these commands from the repository root. Versions are pinned in `uv.lock`.
+Use Python 3.11, 3.12, or 3.13 and [uv](https://docs.astral.sh/uv/) 0.14 or newer. Run these commands from the repository root. Versions are pinned in `uv.lock`.
 
 ```sh
 uv sync --locked --no-dev
@@ -177,11 +177,13 @@ Use [.env.example](.env.example) for the complete list. The [operations guide](d
 | `MCP_OAUTH_STORAGE_DIR` | Private directory for `file`, mounted at `/data/oauth` in Docker |
 | `MCP_OAUTH_STORAGE_ENCRYPTION_KEY` | Separate Fernet key for `file` and `dynamodb` |
 | `MCP_OAUTH_DYNAMODB_TABLE`, `AWS_REGION` | Required for DynamoDB |
-| `MCP_BASE_URL` | `http://localhost:8000` locally, HTTPS for public endpoints |
-| `MCP_HOST`, `MCP_PORT` | `127.0.0.1` and `8000` for local execution |
+| `MCP_BASE_URL` | Optional locally, defaulting to `http://localhost:<MCP_PORT>`. Required, with HTTPS, when the server is published |
+| `MCP_HOST`, `MCP_PORT` | `127.0.0.1` (`0.0.0.0` in the container image) and `8000` |
 | `TRUST_PROXY_HEADERS`, `MCP_TRUSTED_PROXIES` | Disabled by default. List the trusted proxy IPs or CIDR ranges when enabled |
 | `LOG_LEVEL`, `LOG_STREAM` | `INFO` and `stdout` |
 | `OTEL_ENABLED` | `false`. Enable after installing the telemetry profile and configuring a Collector |
+| `OTEL_SERVICE_NAME`, `MCP_ENVIRONMENT` | `mcp-example` and `local`, attached to logs and telemetry |
+| `OTEL_EXPORTER_OTLP_*` | Collector endpoint and `http/protobuf`. HTTPS is required outside loopback |
 
 Memory storage loses sessions on restart. Use a single process for that profile. Sharing OAuth state alone does not guarantee HTTP session continuity across replicas.
 
@@ -203,12 +205,13 @@ The server writes structured JSON to stdout by default. Set `LOG_STREAM=stderr` 
 |---|---|
 | `auth.token.accepted`, `auth.oauth.accepted` | The provider accepted the delegated identity |
 | `auth.role.check` | A tool permission check ran during discovery or execution |
-| `mcp.client.connected`, `mcp.tools.list` | Session initialization or discovery |
+| `mcp.client.connected` | Session start, only for clients that use the `initialize` handshake. Protocol revisions without it produce no such event |
+| `mcp.tools.list` | Tool discovery |
 | `mcp.tool.call.start`, `mcp.tool.call.success`, `mcp.tool.call.error` | Tool execution and outcome |
 | `mcp.resource.read.*`, `mcp.prompt.get.*` | Resource reads and prompt retrieval (`success` or `error`) |
 | `mcp.http.completed` | HTTP response status and duration |
 
-Use `tid` and `oid` to identify a user in a directory. Match `X-Request-ID` to `request_id`. With telemetry enabled, follow `trace_id` across spans. See [Observability](docs/observability.md) for Fluent Bit, CloudWatch, X-Ray, and Dynatrace.
+Use `tid` and `oid` to identify a user in a directory. Match `X-Request-ID` to `request_id`. With telemetry enabled, follow `trace_id` across spans. See [Observability](docs/observability.md) for metrics, traces, container log collection, and Collector destinations.
 
 ## Tools
 
@@ -227,13 +230,13 @@ To add a tool, create a module under `src/mcp_example/tools/`. Follow `tools/mul
 
 ```sh
 uv sync --locked --extra dev --extra aws --extra telemetry
-uv run --no-sync pytest -q
+uv run --no-sync pytest -q --cov
 uv run --no-sync ruff check src tests
 uv run --no-sync ruff format --check src tests
 uv run --no-sync mypy src tests
 ```
 
-CI runs the supported Python versions against all three dependency profiles and audits them with `pip-audit`.
+Coverage must stay at or above 90% (lines and branches). CI runs Python 3.11, 3.12, and 3.13 against all three dependency profiles, enforces coverage on the full profile, and audits dependencies with `pip-audit`.
 
 ## Deployment
 
@@ -243,23 +246,30 @@ Build the default image and publish the local port only on loopback. The followi
 
 ```sh
 docker build -t mcp-example .
-docker run --rm --env-file .env -e MCP_HOST=0.0.0.0 -p 127.0.0.1:8000:8000 mcp-example
+docker run --rm --env-file .env -p 127.0.0.1:8000:8000 mcp-example
 ```
 
 For persistent OAuth state, provide a separate Fernet key and mount a private volume.
 
 ```powershell
 docker run --rm --env-file .env -p 127.0.0.1:8000:8000 `
-  -e MCP_HOST=0.0.0.0 -e AUTH_MODE=oauth `
+  -e AUTH_MODE=oauth `
   -e MCP_OAUTH_STORAGE_BACKEND=file -e MCP_OAUTH_STORAGE_DIR=/data/oauth `
   -v fastmcp-oauth-data:/data mcp-example
 ```
 
-The runtime image uses a non-root user with UID 10001. Select an optional build profile with `--build-arg PROFILE=aws` or `--build-arg PROFILE=observability`. Use `GET /health` for liveness and readiness probes.
+The runtime image uses a non-root user with UID 10001. Select an optional build profile with `--build-arg PROFILE=aws` or `--build-arg PROFILE=observability`. Use `GET /health` for liveness and readiness probes. When publishing the server, set `MCP_BASE_URL` to the public HTTPS origin, register `<MCP_BASE_URL>/auth/callback` in Entra, list the client callbacks in `MCP_OAUTH_REDIRECT_URIS`, and inject secrets from a secret manager.
 
-### Azure Container Apps
+## Versioning
 
-Set `MCP_BASE_URL` to the public HTTPS origin. Configure the corresponding Web callback in Entra, inject secrets through Key Vault references, and restrict proxy trust to the ingress. Use persistent storage when sessions must survive restarts.
+The project follows [Semantic Versioning](https://semver.org). While it is below 1.0.0, minor releases may contain breaking changes. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+To publish a release:
+
+1. Update `version` in `pyproject.toml`, run `uv lock`, and add the entry to `CHANGELOG.md`.
+2. Merge into `main` with CI passing.
+3. Tag that commit and push the tag: `git tag -a v0.2.0 -m "v0.2.0"`, then `git push origin v0.2.0`.
+4. Create a GitHub release from the tag, using the changelog entry as its notes.
 
 ## Further reading
 
