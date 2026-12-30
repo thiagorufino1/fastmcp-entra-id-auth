@@ -54,4 +54,4 @@ Negative:
   For immediate revocation, Continuous Access Evaluation must be
   configured separately.
 - Adding a new role still requires updating the App Registration manifest
-  (now automated via `scripts/Provision-McpEntra.ps1`, but still a step).
+  (manual or handled by the operator's tooling).

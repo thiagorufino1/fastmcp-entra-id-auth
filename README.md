@@ -2,6 +2,8 @@
 
 This Python reference server shows how to authenticate Model Context Protocol (MCP) clients with Microsoft Entra ID, authorize individual tools with App Roles, and trace requests from the HTTP endpoint to tool execution.
 
+This repository is an **example for the community**. The arithmetic tools and the `mcp-trc-read` and `mcp-trc-admin` App Roles are placeholders: replace them with your own domain before real use.
+
 **OAuth is the default.** It uses an interactive browser login and stores proxy state in memory. Clients that already have a delegated Entra access token can use direct JWT verification. Both modes require a user, the `access_as_user` scope, and an approved App Role.
 
 [Quick start](#quick-start) · [Architecture](#architecture) · [Authentication](#authentication) · [Configuration](#configuration) · [Security](#security) · [Observability](#observability) · [Testing](#testing) · [Deployment](#deployment)
@@ -10,14 +12,7 @@ This Python reference server shows how to authenticate Model Context Protocol (M
 
 ### 1. Prepare Entra ID
 
-Use a dedicated single-tenant registration. The [provisioning guide](scripts/provisioning.md) describes the required permissions, object IDs, and cleanup steps. From PowerShell, sign in to the intended directory and create a new environment file in a private working directory.
-
-```powershell
-az login --tenant <TENANT_ID>
-./scripts/Provision-McpEntra.ps1 -TenantId <TENANT_ID> -OutEnvFile .env
-```
-
-The script refuses to overwrite an existing file. Keep secrets out of version control and synchronized folders. If you already have a registration, use [.env.example](.env.example) as a template and supply the values yourself.
+Use a dedicated single-tenant registration. Create it in the Entra admin center or with your organization's infrastructure tooling; this repository does not provision it. Then copy [.env.example](.env.example) to `.env` and fill in the values. Keep secrets out of version control and synchronized folders.
 
 The registration and enterprise application need the following configuration.
 
@@ -31,7 +26,7 @@ The registration and enterprise application need the following configuration.
 | Allowed member types | `["User"]`, which covers users and groups in Entra |
 | Assignment required | Enabled on the service principal |
 | Role assignments | Assign each role to its designated security group |
-| Tenant-wide consent | Optional, requested only with `-GrantAdminConsent` |
+| Tenant-wide consent | Optional, according to your organization's consent policy |
 
 Add a test user directly to the read group. Group-based application assignment requires Entra ID P1 or P2. Nested membership does not grant access.
 
@@ -44,18 +39,14 @@ Group changes take effect as Entra propagates them and issues new tokens. An exi
 
 ### 2. Install and run
 
-Use Python 3.11, 3.12, or 3.13. Run these commands from the repository root.
+Use Python 3.11, 3.12, or 3.13 and [uv](https://docs.astral.sh/uv/) 0.14. Run these commands from the repository root. Versions are pinned in `uv.lock`.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --require-hashes -r requirements.txt
-python -m pip install --no-deps .
-python -m pip check
-python -m app
+```sh
+uv sync --locked --no-dev
+uv run --no-sync python -m mcp_example
 ```
 
-On Linux or macOS, activate the environment with `source .venv/bin/activate`. The entry point loads the local `.env` without replacing environment variables already set by the process.
+Add `--extra aws` for DynamoDB and `--extra telemetry` for OpenTelemetry. The entry point loads the local `.env` without replacing environment variables already set by the process.
 
 ### 3. Verify the endpoint
 
@@ -63,10 +54,11 @@ Connect an MCP client to `http://localhost:8000/mcp`. An unauthenticated request
 
 ```sh
 curl -i http://localhost:8000/mcp
+curl -s http://localhost:8000/health
 curl -s http://localhost:8000/.well-known/oauth-protected-resource/mcp
 ```
 
-Use the [Entra validation guide](docs/entra-validation.md) to run the interactive JWT smoke test. For a local protocol test without an Entra login, see [Testing](#testing).
+See the [Entra validation record](docs/entra-validation.md) for the sign-in flows that were exercised. For a local protocol test without an Entra login, see [Testing](#testing).
 
 ## Architecture
 
@@ -87,16 +79,21 @@ flowchart TD
 
 The HTTP layer assigns a request ID, checks the public endpoint, and processes trusted proxy headers. The provider verifies identity and delegated access. FastMCP applies authorization to tool discovery and execution. The audit middleware records the result and duration.
 
-| Responsibility | Implementation |
-|---|---|
-| Application startup and composition | [Entry point](src/app/__main__.py), [server factory](src/app/server.py) |
-| Environment and defaults | [Settings](src/app/config.py) |
-| Token validation and authorization | [Providers](src/app/auth/verifier.py), [policy](src/app/auth/policy.py), [tool checks](src/app/auth/checks.py) |
-| OAuth state | [Storage factory](src/app/auth/oauth_storage.py) |
-| HTTP and audit boundaries | [Endpoint](src/app/middleware/endpoint.py), [correlation](src/app/middleware/correlation.py), [audit](src/app/middleware/audit.py) |
-| Logging and tracing | [Logging](src/app/logging_config.py), [instrumentation](src/app/telemetry.py), [exporters](src/app/otel_sdk.py) |
-| Tool registration | [Tool registry](src/app/tools/__init__.py) |
-| Infrastructure and automation | [Infrastructure](infra/), [scripts](scripts/), [CI](.github/workflows/ci.yml) |
+```text
+src/mcp_example/
+  __main__.py      process entry point
+  server.py        composition of the MCP server and ASGI app
+  config/          environment settings and validation
+  auth/            Entra token verification, role policy, component checks
+  middleware/      host/origin checks, request IDs, audit events
+  storage/         OAuth proxy state backends
+  observability/   JSON logging and optional OpenTelemetry
+  tools/           one module per tool
+  resources/       MCP resources
+  prompts/         MCP prompts
+tests/             unit and integration tests
+docs/              architecture, operations, decisions
+```
 
 See the [architecture guide](docs/architecture.md) for the request lifecycle, trust boundaries, and design decisions.
 
@@ -104,7 +101,7 @@ See the [architecture guide](docs/architecture.md) for the request lifecycle, tr
 
 ### OAuth proxy
 
-Set `AUTH_MODE=oauth` for clients that need browser-based sign-in. Register the server's Web callback in Entra. Separately, configure the approved MCP client callbacks on the proxy.
+Set `AUTH_MODE=oauth` for clients that need browser-based sign-in. Register the server's Web callback in Entra. Separately, configure the approved MCP client callbacks on the proxy. Without an explicit list, which is only allowed on a loopback base URL, the proxy accepts `http://localhost` and `http://127.0.0.1` callbacks only. Client registrations expire after 30 days.
 
 ```mermaid
 sequenceDiagram
@@ -174,7 +171,7 @@ Use [.env.example](.env.example) for the complete list. The [operations guide](d
 |---|---|
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` | Directory and application GUIDs |
 | `AUTH_MODE` | `oauth` or explicitly `jwt` |
-| `AZURE_CLIENT_SECRET`, `FASTMCP_JWT_SIGNING_KEY` | Independent secrets required for OAuth |
+| `AZURE_CLIENT_SECRET`, `FASTMCP_JWT_SIGNING_KEY` | Independent secrets required for OAuth. The signing key needs at least 32 characters |
 | `MCP_OAUTH_REDIRECT_URIS` | Comma-separated exact client callbacks required for public OAuth |
 | `MCP_OAUTH_STORAGE_BACKEND` | `memory` by default, `file` for a private directory, or experimental `dynamodb` |
 | `MCP_OAUTH_STORAGE_DIR` | Private directory for `file`, mounted at `/data/oauth` in Docker |
@@ -194,7 +191,8 @@ Memory storage loses sessions on restart. Use a single process for that profile.
 - Restrict the backend to a private network. Expose HTTPS at the ingress and replace forwarded headers at the trusted edge.
 - Keep credentials in a secret manager. A workload identity can retrieve server secrets without granting that workload access to the MCP tools.
 - Use a new request ID for each HTTP request. Treat client-reported names, versions, and session identifiers as untrusted metadata.
-- Review tool schemas, descriptions, roles, and side effects before adding tools. Apply request size, rate, concurrency, and timeout limits at the edge.
+- `/health` answers without authentication, host checks, or TLS so that probes can reach it. It reports only that the process is serving.
+- Review tool schemas, descriptions, roles, and side effects before adding tools. Apply request size, rate, concurrency, and timeout limits at the edge, including on `/register`. The server does not rate limit.
 - Follow the [disclosure policy](SECURITY.md) and the [security review](docs/entra-validation.md) for operational checks.
 
 ## Observability
@@ -207,38 +205,35 @@ The server writes structured JSON to stdout by default. Set `LOG_STREAM=stderr` 
 | `auth.role.check` | A tool permission check ran during discovery or execution |
 | `mcp.client.connected`, `mcp.tools.list` | Session initialization or discovery |
 | `mcp.tool.call.start`, `mcp.tool.call.success`, `mcp.tool.call.error` | Tool execution and outcome |
+| `mcp.resource.read.*`, `mcp.prompt.get.*` | Resource reads and prompt retrieval (`success` or `error`) |
 | `mcp.http.completed` | HTTP response status and duration |
 
 Use `tid` and `oid` to identify a user in a directory. Match `X-Request-ID` to `request_id`. With telemetry enabled, follow `trace_id` across spans. See [Observability](docs/observability.md) for Fluent Bit, CloudWatch, X-Ray, and Dynatrace.
 
 ## Tools
 
-The existing MCP identifiers and the `resultado` result key remain stable for clients. All four tools accept two integers, `a` and `b`, and return the operands and result. Both roles can invoke all four tools.
+All four tools accept two integers, `a` and `b`, and return the operands and `result`. Both roles can invoke all four tools.
 
 | Identifier | Operation | Result for a = 6, b = 2 |
 |---|---|---|
-| `soma` | Addition | 8 |
-| `subtracao` | Subtraction | 4 |
-| `multiplicacao` | Multiplication | 12 |
-| `divisao` | Division, with a nonzero divisor | 3 |
+| `add` | Addition | 8 |
+| `subtract` | Subtraction | 4 |
+| `multiply` | Multiplication | 12 |
+| `divide` | Division, with a nonzero divisor | 3 |
 
-To add a tool, create a module under `src/app/tools/`. Define a typed function, a clear description, an output schema, accurate `ToolAnnotations`, and an explicit `auth=require_roles(...)` policy. Register it in `register_tools()`. Update the bounded telemetry labels, discovery tests, authorization tests, and smoke test inventory.
+To add a tool, create a module under `src/mcp_example/tools/`. Follow `tools/multiply.py`: a `@tool` function with a docstring, an `Annotated` description on every parameter, a `TypedDict` return type that produces the output schema, accurate `ToolAnnotations`, and an explicit `auth=require_roles(...)` policy. Register it in `register_tools()`. Raise `ToolError` for messages the client may see; other exception details are masked. Update the bounded telemetry labels in `observability/telemetry.py`, discovery tests, and authorization tests.
 
 ## Testing
 
-For editable development, install the development extras in a separate virtual environment.
-
 ```sh
-python -m pip install -e ".[dev]"
-python -m pytest -q
-ruff check src tests scripts/verify_entra.py
-ruff format --check src tests scripts/verify_entra.py
-mypy src tests scripts/verify_entra.py
-python -m pip install build
-python -m build
+uv sync --locked --extra dev --extra aws --extra telemetry
+uv run --no-sync pytest -q
+uv run --no-sync ruff check src tests
+uv run --no-sync ruff format --check src tests
+uv run --no-sync mypy src tests
 ```
 
-Run `./tests/powershell/Provision.Tests.ps1` in PowerShell to exercise provisioning checks without changing Azure. The AWS and OTLP tests require their optional dependencies. CI runs the supported Python versions against all three dependency profiles.
+CI runs the supported Python versions against all three dependency profiles and audits them with `pip-audit`.
 
 ## Deployment
 
@@ -247,8 +242,8 @@ Run `./tests/powershell/Provision.Tests.ps1` in PowerShell to exercise provision
 Build the default image and publish the local port only on loopback. The following commands assume that the environment file contains the required credentials.
 
 ```sh
-docker build -t fastmcp-auth-entraid .
-docker run --rm --env-file .env -e MCP_HOST=0.0.0.0 -p 127.0.0.1:8000:8000 fastmcp-auth-entraid
+docker build -t mcp-example .
+docker run --rm --env-file .env -e MCP_HOST=0.0.0.0 -p 127.0.0.1:8000:8000 mcp-example
 ```
 
 For persistent OAuth state, provide a separate Fernet key and mount a private volume.
@@ -257,10 +252,10 @@ For persistent OAuth state, provide a separate Fernet key and mount a private vo
 docker run --rm --env-file .env -p 127.0.0.1:8000:8000 `
   -e MCP_HOST=0.0.0.0 -e AUTH_MODE=oauth `
   -e MCP_OAUTH_STORAGE_BACKEND=file -e MCP_OAUTH_STORAGE_DIR=/data/oauth `
-  -v fastmcp-oauth-data:/data fastmcp-auth-entraid
+  -v fastmcp-oauth-data:/data mcp-example
 ```
 
-The runtime image uses a non-root user with UID 10001. Select an optional build profile with `--build-arg LOCKFILE=requirements-aws.txt` or `--build-arg LOCKFILE=requirements-observability.txt`.
+The runtime image uses a non-root user with UID 10001. Select an optional build profile with `--build-arg PROFILE=aws` or `--build-arg PROFILE=observability`. Use `GET /health` for liveness and readiness probes.
 
 ### Azure Container Apps
 
@@ -269,6 +264,5 @@ Set `MCP_BASE_URL` to the public HTTPS origin. Configure the corresponding Web c
 ## Further reading
 
 - [Architecture decisions](docs/adr/index.md)
-- [Historical security plan](docs/security-plan.md) and [dependency inventory](docs/security-inventory.md)
 - [FastMCP](https://gofastmcp.com) and [MCP specification](https://modelcontextprotocol.io)
 - [Microsoft Entra App Roles](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps)

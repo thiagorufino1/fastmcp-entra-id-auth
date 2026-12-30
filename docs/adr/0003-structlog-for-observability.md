@@ -27,7 +27,7 @@ that can layer on top later without re-architecting logging.
 
 ## Decision
 
-Adopt **structlog** as the logging library. `app.logging_config.configure_logging()`
+Adopt **structlog** as the logging library. `mcp_example.observability.logging_config.configure_logging()`
 sets up:
 
 - JSON output to stdout by default, or stderr via `LOG_STREAM` (`structlog.processors.JSONRenderer`)

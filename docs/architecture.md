@@ -36,16 +36,16 @@ flowchart LR
 | Module | Responsibility |
 |---|---|
 | `__main__.py`, `server.py` | Load the environment, start Uvicorn, compose the ASGI application, and manage resource lifetimes |
-| `config.py` | Read settings and define the supported roles and defaults |
+| `config/settings.py` | Read and validate environment settings |
 | `middleware/endpoint.py` | Check Host, Origin, and the required public scheme |
 | `middleware/correlation.py` | Generate request IDs, bind context, record status and latency, and manage the telemetry lifecycle |
-| `middleware/audit.py` | Record session initialization, discovery, tool execution, identity, and outcomes |
+| `middleware/audit.py` | Record session initialization, discovery, tool execution, resource and prompt access, identity, and outcomes |
 | `auth/verifier.py` | Integrate FastMCP's Entra providers and reject invalid delegated access |
-| `auth/policy.py`, `auth/checks.py` | Interpret validated claims and enforce each tool's allowed roles |
-| `auth/oauth_storage.py` | Select the memory, encrypted file, or experimental DynamoDB backend |
-| `logging_config.py`, `telemetry.py`, `otel_sdk.py` | Redact sensitive fields, instrument operations, and load optional exporters |
-| `tools/` | Define business operations and explicitly register them with the server |
-| `infra/`, `scripts/`, `tests/` | Keep deployment templates, provisioning, and verification separate from the installed application |
+| `auth/policy.py`, `auth/checks.py` | Define the allowed roles, interpret validated claims, and enforce each component's roles |
+| `storage/oauth.py` | Select the memory, encrypted file, or experimental DynamoDB backend |
+| `observability/` | Redact sensitive fields, instrument operations, and load optional exporters |
+| `tools/`, `resources/`, `prompts/` | Define MCP components and explicitly register them with the server |
+| `tests/` | Keep verification separate from the installed application |
 
 ## Direct JWT request lifecycle
 
@@ -107,14 +107,14 @@ For OAuth, FastMCP resolves proxy state and validates the upstream identity befo
 - [ADR-0001](adr/0001-dual-auth-modes-jwt-and-oauth-proxy.md) covers the two authentication modes.
 - [ADR-0002](adr/0002-app-roles-over-oauth-scopes.md) explains role-based authorization.
 - [ADR-0003](adr/0003-structlog-for-observability.md) describes structured logging.
-- [ADR-0004](adr/0004-powershell-for-entra-provisioning.md) explains the provisioning workflow.
+- [ADR-0006](adr/0006-provisioning-outside-this-repository.md) keeps provisioning and infrastructure outside this repository.
 - [ADR-0005](adr/0005-reference-server-with-explicit-tool-registration.md) covers explicit registration.
 
 ## Adapting this server
 
 1. Update package metadata, repository URLs, service name, and reporting contacts.
 2. Align `ALLOWED_ROLES`, Entra roles, and group assignments with the new domain.
-3. Review provisioning names, object IDs, callback URIs, and consent requirements.
+3. Review registration names, object IDs, callback URIs, and consent requirements.
 4. Replace the arithmetic tools. Retain explicit schemas, accurate annotations, and per-tool authorization.
 5. Update the tool inventory, telemetry label allowlist, sensitive field list, and tests.
 6. Review ingress controls, request limits, timeouts, and storage requirements. Add application-specific middleware in `create_http_app`.

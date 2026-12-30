@@ -28,8 +28,8 @@ harder.
 Keep this repository intentionally small and use explicit tool
 registration in production.
 
-- Tools are defined as separate modules under `src/app/tools/`.
-- `src/app/tools/__init__.py` is the single registration point.
+- Tools are defined as separate modules under `src/mcp_example/tools/`.
+- `src/mcp_example/tools/__init__.py` is the single registration point.
 - `register_tools(mcp)` adds an allowlisted set of tools explicitly.
 - No automatic directory scanning is used at runtime.
 - Reference tools remain small, simple, and easy to copy into new

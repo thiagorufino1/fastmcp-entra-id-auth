@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-0006](0006-provisioning-outside-this-repository.md)
 
 ## Context
 

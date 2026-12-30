@@ -12,7 +12,7 @@ If you believe you have found a security vulnerability in this project,
 of the channels below:
 
 - **GitHub Security Advisories** (preferred):
-  https://github.com/thiagorufino/fastmcp-auth-entraid/security/advisories/new
+  https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/advisories/new
 - **Email**: thiago.rufino@outlook.com (PGP key on request)
 
 Please include, at minimum:
@@ -30,11 +30,11 @@ depending on severity.
 
 In scope:
 
-- Authentication and authorization logic (`src/app/auth/*`)
+- Authentication and authorization logic (`src/mcp_example/auth/`)
 - Token validation and claim handling
-- The provisioning scripts under `scripts/`
+- HTTP boundary and audit middleware (`src/mcp_example/middleware/`)
 - Container image build (`Dockerfile`)
-- Dependency lock files (`requirements*.txt`)
+- Dependency lock file (`uv.lock`)
 
 Out of scope:
 
@@ -61,4 +61,3 @@ Operational security guidance lives in:
 - [`README.md`](README.md): section **Security**
 - [`docs/architecture.md`](docs/architecture.md): trust boundaries
 - [`docs/adr/`](docs/adr/): decision records (auth modes, App Roles, structlog, provisioning)
-- [`scripts/provisioning.md`](scripts/provisioning.md): provisioning security notes
