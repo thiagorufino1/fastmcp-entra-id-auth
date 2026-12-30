@@ -13,9 +13,9 @@ class TestCreateMcp:
         mcp = create_mcp()
         assert isinstance(mcp, FastMCP)
 
-    def test_server_name_is_mcp_lab(self, azure_env):
+    def test_server_name(self, azure_env):
         mcp = create_mcp()
-        assert mcp.name == "mcp-lab"
+        assert mcp.name == "mcp-entra-id"
 
     def test_explicit_jwt_uses_remote_auth_provider(self, azure_env):
         mcp = create_mcp()

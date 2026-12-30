@@ -38,6 +38,3 @@ Thumbs.db
 
 # Logs
 *.log
-
-# Local text exports and scratch files. Dependencies are locked in uv.lock.
-*.txt

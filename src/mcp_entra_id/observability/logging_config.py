@@ -103,6 +103,13 @@ def configure_logging(*, force: bool = False) -> None:
     root.addHandler(handler)
     root.setLevel(level)
 
+    # FastMCP installs its own Rich handlers; send its records through the JSON handler.
+    library = logging.getLogger("fastmcp")
+    library.handlers.clear()
+    library.propagate = True
+    # This SDK logger writes full session IDs at INFO.
+    logging.getLogger("mcp.server.streamable_http_manager").setLevel(logging.WARNING)
+
     _configured = True
 
 

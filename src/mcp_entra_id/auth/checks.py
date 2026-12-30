@@ -1,7 +1,6 @@
 from fastmcp.utilities.authorization import AuthCheck, AuthContext
 
 from ..observability.logging_config import get_logger
-from ..observability.telemetry import tool_label
 from .policy import read_roles
 
 
@@ -18,9 +17,7 @@ def require_roles(*roles: str) -> AuthCheck:
         component = getattr(ctx, "component", None)
         get_logger("mcp_entra_id.auth.checks").info(
             "auth.role.check",
-            component=getattr(component, "name", "")
-            if getattr(component, "name", "") in ("arithmetic_operations", "explain_calculation")
-            else tool_label(getattr(component, "name", "")),
+            component=getattr(component, "name", "unknown"),
             subject=claims.get("sub") or claims.get("oid"),
             tid=claims.get("tid"),
             decision="allow" if allowed else "deny",

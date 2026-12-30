@@ -112,6 +112,8 @@ class CorrelationMiddleware:
                     if status >= HTTPStatus.BAD_REQUEST:
                         active.set_status(trace.StatusCode.ERROR)
                     log = _logger.warning if status >= HTTPStatus.BAD_REQUEST else _logger.info
+                    if scope.get("path") == "/health" and status == HTTPStatus.OK:
+                        log = _logger.debug
                     log(
                         "mcp.http.completed",
                         status=status,

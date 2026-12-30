@@ -2,6 +2,7 @@ from fastmcp.tools.base import Tool
 from mcp.types import ToolAnnotations
 
 from ..auth import require_roles
+from ..auth.policy import ALLOWED_ROLES
 
 
 def _subtracao(a: int, b: int) -> dict:
@@ -33,5 +34,5 @@ subtracao: Tool = Tool.from_function(
         "required": ["a", "b", "resultado"],
         "additionalProperties": False,
     },
-    auth=require_roles("mcp-trc-read", "mcp-trc-admin"),
+    auth=require_roles(*ALLOWED_ROLES),
 )
