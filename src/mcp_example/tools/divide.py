@@ -1,7 +1,10 @@
-from typing import Annotated, TypedDict
+from typing import Annotated
 
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
+
+# Pydantic rejects typing.TypedDict before Python 3.12.
+from typing_extensions import TypedDict
 
 from .common import AUTHORIZED, READ_ONLY
 
