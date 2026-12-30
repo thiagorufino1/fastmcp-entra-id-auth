@@ -20,13 +20,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
-ARG PROFILE=base
-RUN case "$PROFILE" in \
-        base) set -- ;; \
-        aws) set -- --extra aws ;; \
-        observability) set -- --extra aws --extra telemetry ;; \
-        *) exit 1 ;; \
-    esac && uv sync --locked --no-dev --no-editable "$@" \
+RUN uv sync --locked --no-dev --no-editable \
     && uv pip check --python /opt/venv/bin/python
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
