@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: System :: Systems Administration :: Authentication/Directory",
 ]
 dependencies = [
-    "fastmcp==3.2.4",
+    "fastmcp==3.4.10",
     "python-dotenv>=1.2",
     "structlog>=24.4",
 ]
