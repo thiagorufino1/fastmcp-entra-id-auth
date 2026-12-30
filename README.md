@@ -1,598 +1,274 @@
-# 🔐 FastMCP + Microsoft Entra ID
+# FastMCP with Microsoft Entra ID
 
-Implementação de referência de um servidor [FastMCP](https://gofastmcp.com) com **autenticação Microsoft Entra ID (Azure AD)** em dois modos (JWT direto e OAuth Proxy), validação de JWT contra JWKS, controle de acesso por App Roles, middlewares de correlação e auditoria, e logs estruturados.
+This Python reference server shows how to authenticate Model Context Protocol (MCP) clients with Microsoft Entra ID, authorize individual tools with App Roles, and trace requests from the HTTP endpoint to tool execution.
 
-O objetivo deste repositório é servir como **base reutilizável** para novos servidores MCP em ambiente corporativo. O código é pequeno e auditável. As tools incluídas (`soma`, `subtracao`, `multiplicacao`, `divisao`) existem apenas para demonstrar o fluxo completo e não são o foco do projeto.
+**OAuth is the default.** It uses an interactive browser login and stores proxy state in memory. Clients that already have a delegated Entra access token can use direct JWT verification. Both modes require a user, the `access_as_user` scope, and an approved App Role.
 
-## 📑 Sumário
+[Quick start](#quick-start) · [Architecture](#architecture) · [Authentication](#authentication) · [Configuration](#configuration) · [Security](#security) · [Observability](#observability) · [Testing](#testing) · [Deployment](#deployment)
 
-- [Visão geral](#-visão-geral)
-- [Principais recursos](#-principais-recursos)
-- [Arquitetura](#-arquitetura)
-- [Fluxo de autenticação](#-fluxo-de-autenticação)
-- [Configuração do Entra ID](#-configuração-do-entra-id)
-- [Configuração do projeto](#%EF%B8%8F-configuração-do-projeto)
-- [Estrutura de pastas](#-estrutura-de-pastas)
-- [Logs e auditoria](#-logs-e-auditoria)
-- [Segurança](#-segurança)
-- [Tools MCP](#-tools-mcp)
-- [Como reutilizar este projeto](#-como-reutilizar-este-projeto)
-- [Testes e build](#-testes-e-build)
-- [Execução com Docker](#-execução-com-docker)
-- [Documentação complementar](#-documentação-complementar)
-- [Referências](#-referências)
+## Quick start
 
----
+### 1. Prepare Entra ID
 
-## 🎯 Visão geral
-
-### O que é
-
-Servidor MCP em Python (FastMCP) que expõe ferramentas (tools) sobre HTTP, com autenticação delegada ao **Microsoft Entra ID** e autorização por **App Roles**. Suporta dois modos de autenticação no mesmo binário:
-
-- 🪪 **`AUTH_MODE=jwt`**: o cliente envia um Bearer token Entra ID e o servidor valida o JWT contra o JWKS público do tenant. Exige um token delegado de usuário para esta API.
-- 🌐 **`AUTH_MODE=oauth`**: o servidor atua como **OAuth Proxy** para clientes interativos. O fluxo de login no navegador é orquestrado pelo próprio FastMCP via `AzureProvider`.
-
-### Problema que resolve
-
-Servidores MCP costumam ser publicados sem qualquer barreira corporativa: tokens locais, escopos genéricos, sem rastreabilidade. Este projeto demonstra como entregar um MCP em produção com:
-
-- ✅ Validação de token via JWKS do Entra ID (issuer, audience, expiração, assinatura).
-- 👥 RBAC baseado em **App Roles** atribuídas a **grupos de segurança** e não a usuários individuais.
-- 🙈 Filtragem do `tools/list` por token: o LLM nunca enxerga uma tool que o usuário não pode executar.
-- 📝 Auditoria estruturada de cada chamada, com identidade do chamador e `request_id`.
-- 🛡️ Redaction automático de campos sensíveis nos logs.
-
----
-
-## ✨ Principais recursos
-
-| Recurso | Onde está implementado |
-|---|---|
-| 🪪 Validação de JWT do Entra ID (issuer, audience, exp, assinatura via JWKS) | `src/app/auth/verifier.py` `RoleEnforcedJWTVerifier` |
-| 🌐 OAuth Proxy (login navegador, PKCE) para clientes interativos | `src/app/auth/verifier.py` `AzureProvider` |
-| 🛂 Controle de acesso por App Roles | `src/app/auth/checks.py` `require_roles(...)` |
-| 🔗 Correlação por `request_id` (sempre gerado no servidor) | `src/app/middleware/correlation.py` |
-| 📝 Auditoria estruturada de chamadas e ciclo de vida | `src/app/middleware/audit.py` |
-| 🧾 Logs JSON com redaction de campos sensíveis | `src/app/logging_config.py` |
-| ⚙️ Configuração 100% via variáveis de ambiente | `src/app/config.py` |
-| 🧭 Registro explícito de tools (sem auto-discovery) | `src/app/tools/__init__.py` |
-| 🛠️ Provisionamento idempotente do Entra ID via PowerShell | `scripts/Provision-McpEntra.ps1`, `scripts/modules/McpEntra.psm1` |
-| 🐳 Imagem Docker multi-stage com usuário não-root | `Dockerfile` |
-
----
-
-## 🏗️ Arquitetura
-
-O servidor é um ASGI app criado em `src/app/server.py`. Cada requisição HTTP percorre uma cadeia bem definida: middleware de correlação → autenticação Entra ID → middleware de auditoria → execução da tool.
-
-```mermaid
-flowchart TD
-    Client[Cliente MCP]
-    Correlation[CorrelationMiddleware<br/>request_id + client_ip]
-    Auth[AuthProvider<br/>JWT verifier ou OAuth Proxy]
-    Store[client_storage<br/>FileTreeStore + Fernet]
-    Entra[(Microsoft Entra ID<br/>JWKS / OIDC metadata)]
-    Audit[AuditMiddleware<br/>eventos de tool/sessão]
-    Tools[Tools registradas]
-    AuthCheck[require_roles<br/>App Roles enforcement]
-    Logs[(stdout, JSON estruturado)]
-
-    Client -- HTTP + Bearer --> Correlation
-    Correlation --> Auth
-    Auth --> Store
-    Auth -- valida assinatura/iss/aud --> Entra
-    Auth --> Audit
-    Audit --> AuthCheck
-    AuthCheck --> Tools
-    Correlation -. bind contextvars .-> Logs
-    Audit -. emite eventos .-> Logs
-    Auth -. emite eventos .-> Logs
-```
-
-### Componentes
-
-- 🚀 **`server.py`**: fábrica `create_mcp()` monta a instância `FastMCP` com o provider de auth e o middleware de auditoria. `create_http_app()` envolve em ASGI e adiciona o middleware de correlação.
-- ⚙️ **`config.py`**: `Settings` imutável carregado de variáveis de ambiente. `ALLOWED_ROLES` é o conjunto autorizativo (`mcp-trc-read`, `mcp-trc-admin`).
-- 🔐 **`auth/`**: `build_auth_provider()` decide entre `RemoteAuthProvider + RoleEnforcedJWTVerifier` (modo `jwt`) e `AzureProvider` (modo `oauth`). `require_roles()` é o `AuthCheck` aplicado por tool.
-- 🔗 **`middleware/correlation.py`**: gera `request_id`, ignora qualquer `X-Request-ID` de entrada, propaga via `structlog.contextvars` e devolve no header de resposta.
-- 📝 **`middleware/audit.py`**: emite `mcp.client.connected`, `mcp.tool.call.start/success/error` com identidade do chamador e duração.
-- 🧰 **`tools/`**: cada tool em um arquivo. Registro centralizado em `__init__.py:register_tools()`.
-- 🧾 **`logging_config.py`**: configura `structlog` com JSONRenderer, timestamp ISO UTC e redaction de chaves sensíveis.
-- 🎬 **`__main__.py`**: entrypoint. Carrega `.env`, configura logging e sobe `uvicorn`.
-
-### Como a requisição percorre o servidor
-
-1. O cliente envia uma requisição MCP com Bearer token.
-2. O FastMCP recebe a chamada HTTP.
-3. O middleware de correlação gera o `request_id` e registra contexto.
-4. O provider de autenticação valida o token e as claims.
-5. O controle de acesso verifica se a role permite a tool.
-6. O middleware de auditoria registra a chamada.
-7. A tool executa e a resposta retorna ao cliente.
-
-### Onde cada coisa acontece
-
-| Etapa | Componente |
-|---|---|
-| Cliente envia `Authorization: Bearer <jwt>` | (origem externa) |
-| Geração de `request_id`, bind no contexto de log | `CorrelationMiddleware` |
-| Download/cache de JWKS, validação de assinatura, issuer, audience, expiração | `RoleEnforcedJWTVerifier` (herda `AzureJWTVerifier`) |
-| Rejeição de tokens sem App Role autorizada (`auth.token.rejected`) | `RoleEnforcedJWTVerifier.verify_token` |
-| Filtragem do `tools/list` por token e enforcement em `tools/call` | `Tool(auth=require_roles(...))` |
-| Auditoria da chamada (start/success/error + duração) | `AuditMiddleware.on_call_tool` |
-| Execução da função Python da tool | `src/app/tools/<nome>.py` |
-| Resposta HTTP com header `X-Request-ID` | `CorrelationMiddleware` |
-
----
-
-## 🔑 Fluxo de autenticação
-
-### Modo `jwt` (recomendado para automações e portais)
-
-O cliente é responsável por obter o token (via MSAL interativo ou On-Behalf-Of) e enviá-lo no header `Authorization: Bearer <token>`.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Client as Cliente MCP
-    participant MCP as FastMCP Server
-    participant Verifier as RoleEnforcedJWTVerifier
-    participant Entra as Entra ID
-
-    Client->>Entra: (fora do servidor) obtém access_token
-    Client->>MCP: POST /mcp com Authorization: Bearer <jwt>
-    MCP->>Verifier: verify_token(jwt)
-    Verifier->>Entra: GET /{tenant}/discovery/v2.0/keys (JWKS, cacheado)
-    Verifier->>Verifier: valida assinatura, issuer, audience, exp, nbf
-    Verifier->>Verifier: exige scope access_as_user
-    Verifier->>Verifier: exige roles ∈ {mcp-trc-read, mcp-trc-admin}
-    alt Token inválido ou sem role
-        Verifier-->>MCP: None  →  emite auth.token.rejected
-        MCP-->>Client: 401 Unauthorized
-    else Token válido
-        Verifier-->>MCP: AccessToken (claims, roles)
-        MCP->>MCP: AuditMiddleware → require_roles → tool
-        MCP-->>Client: 200 OK (resultado MCP)
-    end
-```
-
-**🔎 Claims verificadas**
-
-| Claim | Verificação |
-|---|---|
-| `iss` | `https://login.microsoftonline.com/{AZURE_TENANT_ID}/v2.0` |
-| `aud` | `api://{AZURE_CLIENT_ID}` (token v2) |
-| `exp`, `nbf` | Janela de tempo válida |
-| Assinatura | Chave pública JWKS do tenant |
-| `scp` | Inclui `access_as_user` |
-| `roles` | Interseção não vazia com `{mcp-trc-read, mcp-trc-admin}` |
-
-### Modo `oauth`
-
-O servidor expõe os endpoints OAuth (`/authorize`, `/token`, `/.well-known/...`) e age como proxy para o Entra ID. O cliente MCP descobre o servidor de autorização e dispara o fluxo no navegador.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Client as Cliente MCP
-    participant Browser as Navegador
-    participant MCP as FastMCP (AzureProvider)
-    participant Store as client_storage
-    participant Entra as Entra ID
-
-    Client->>MCP: GET /.well-known/oauth-authorization-server
-    MCP-->>Client: metadata (authorize/token endpoints do MCP)
-    Client->>Browser: abre URL de /authorize do MCP (PKCE)
-    Browser->>MCP: GET /authorize?...
-    MCP->>Entra: redireciona para login.microsoftonline.com
-    Entra-->>Browser: tela de login + consent
-    Browser->>MCP: /callback com code
-    MCP->>Entra: troca code por access_token (client_secret)
-    MCP->>Store: persiste cliente + tokens upstream
-    Entra-->>MCP: access_token (claims, roles)
-    MCP-->>Client: emite token MCP
-    Client->>MCP: chamadas MCP com Bearer
-    MCP->>Store: recarrega estado OAuth para refresh
-    MCP->>MCP: enforcement de App Roles (mesmo que no modo jwt)
-```
-
-Esse modo exige `AZURE_CLIENT_SECRET` configurado. Para produção, mantenha o secret no **Azure Key Vault** e injete via Managed Identity.
-
-### ⚠️ Falhas tratadas
-
-| Situação | Comportamento | Evento de log |
-|---|---|---|
-| Token ausente | Request falha 401 | `mcp.http.completed` |
-| JWT mal formado, assinatura inválida ou expirado | `verify_token` retorna `None`, request falha 401 | `auth.token.invalid` |
-| Issuer ou audience inválidos | `verify_token` retorna `None`, request falha 401 | `auth.token.invalid` |
-| JWT válido sem App Role permitida | `verify_token` retorna `None`, request falha 401 | `auth.token.rejected` (com `subject`, `token_roles`) |
-| JWT válido com pelo menos uma role permitida | Prossegue | `auth.token.accepted` (com `subject`, `granted_roles`) |
-| Chamada de tool com role insuficiente | `tools/list` oculta a tool, `tools/call` retorna erro de autorização | `auth.role.check` |
-| OAuth sem segredo ou assinatura, ou armazenamento persistente sem chave Fernet | Startup falha com `ValueError` | (sem evento, falha de boot) |
-
----
-
-## ☁️ Configuração do Entra ID
-
-O provisionamento completo é automatizado em [`scripts/Provision-McpEntra.ps1`](scripts/Provision-McpEntra.ps1). O detalhamento operacional está em [`scripts/provisioning.md`](scripts/provisioning.md). Esta seção resume o que é criado e por quê.
-
-### 📦 Recursos provisionados
-
-1. 🏷️ **App Registration**: `signInAudience=AzureADMyOrg`, identifier URI `api://<client-id>`, `requestedAccessTokenVersion=2` (rejeita tokens v1). Redirect URIs: `http://localhost:8000/auth/callback` para local e `https://ca-mcp-lab.thankfulrock-a7cf354f.eastus.azurecontainerapps.io/auth/callback` para o container publicado.
-2. 🎟️ **OAuth scope** `access_as_user`: delegado, consentido pelo usuário. Não carrega autorização por si só, é o gate para emissão de token.
-3. 👥 **App Roles** `mcp-trc-read` e `mcp-trc-admin`: com `allowedMemberTypes=["User"]`. O provisionamento atribui as roles somente aos grupos de segurança. O MCP valida `roles` e `access_as_user` sem consultar grupos. Tokens de aplicação são recusados.
-4. 🧱 **Service Principal**: habilita sign-ins para a App Registration.
-5. 🔑 **Client Secret** (opcional, `-SkipClientSecret` para pular): obrigatório só em `AUTH_MODE=oauth`.
-6. ✅ **Admin Consent**: opcional via `-GrantAdminConsent`, solicita `AllPrincipals` para `access_as_user` (requer Privileged Role Administrator).
-7. 👨‍👩‍👧 **Security Groups** `mcp-trc-read`, `mcp-trc-admin`: atribuídos às App Roles correspondentes.
-
-### 🚀 Quick start
+Use a dedicated single-tenant registration. The [provisioning guide](scripts/provisioning.md) describes the required permissions, object IDs, and cleanup steps. From PowerShell, sign in to the intended directory and create a new environment file in a private working directory.
 
 ```powershell
 az login --tenant <TENANT_ID>
 ./scripts/Provision-McpEntra.ps1 -TenantId <TENANT_ID> -OutEnvFile .env
 ```
 
-O script grava um bloco `.env` com `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` (se gerado) e `MCP_BASE_URL`. Trate esse arquivo como secret.
+The script refuses to overwrite an existing file. Keep secrets out of version control and synchronized folders. If you already have a registration, use [.env.example](.env.example) as a template and supply the values yourself.
 
-### ➕ Acesso de um novo usuário
+The registration and enterprise application need the following configuration.
 
-Atribuir uma role a um usuário equivale a adicionar o usuário ao grupo correspondente:
+| Setting | Value |
+|---|---|
+| Account type | Single tenant, `AzureADMyOrg` |
+| API identifier and token version | `api://<client-id>`, access token version 2 |
+| Delegated scope | `access_as_user` |
+| Web redirect for local OAuth | `http://localhost:8000/auth/callback` |
+| App Roles | `mcp-trc-read`, `mcp-trc-admin` |
+| Allowed member types | `["User"]`, which covers users and groups in Entra |
+| Assignment required | Enabled on the service principal |
+| Role assignments | Assign each role to its designated security group |
+| Tenant-wide consent | Optional, requested only with `-GrantAdminConsent` |
+
+Add a test user directly to the read group. Group-based application assignment requires Entra ID P1 or P2. Nested membership does not grant access.
 
 ```powershell
-$USER_OID = az ad user show --id user@example.com --query id -o tsv
-az ad group member add --group <object-id-do-grupo-mcp-trc-read> --member-id $USER_OID
+$userId = az ad user show --id user@example.com --query id -o tsv
+az ad group member add --group <READ_GROUP_OBJECT_ID> --member-id $userId
 ```
 
-A remoção de um membro afeta novos tokens após a propagação no diretório. Tokens já emitidos podem continuar válidos até o vencimento.
+Group changes take effect as Entra propagates them and issues new tokens. An existing token may remain valid until it expires.
 
----
+### 2. Install and run
 
-## 🛠️ Configuração do projeto
-
-### 🔧 Variáveis de ambiente
-
-| Variável | Obrigatória | Default | Descrição |
-|---|---|---|---|
-| `AZURE_TENANT_ID` | sim | (vazio) | Tenant ID do Entra ID. |
-| `AZURE_CLIENT_ID` | sim | (vazio) | Application (client) ID da App Registration. |
-| `AZURE_CLIENT_SECRET` | só em `AUTH_MODE=oauth` | (vazio) | Client secret. Em produção, leia do Key Vault. |
-| `AUTH_MODE` | não | `oauth` | `jwt` ou `oauth`. |
-| `MCP_BASE_URL` | não | `http://localhost:8000` | URL pública do servidor (usada na descoberta OAuth). |
-| `FASTMCP_JWT_SIGNING_KEY` | só em `AUTH_MODE=oauth` | (vazio) | Chave estável usada para assinar os JWTs emitidos pelo FastMCP. |
-| `MCP_OAUTH_STORAGE_DIR` | não | `.../oauth` | Pasta persistente para o `client_storage` do OAuth Proxy. |
-| `MCP_OAUTH_STORAGE_ENCRYPTION_KEY` | `file` e `dynamodb` | (vazio) | Chave Fernet usada para criptografar o estado OAuth em disco. |
-| `TRUST_PROXY_HEADERS` | não | `false` | Só habilite atrás de proxy que substitua os cabeçalhos de encaminhamento. |
-| `MCP_TRUSTED_PROXIES` | com proxy | vazio | IPs ou redes CIDR dos proxies, separados por vírgula. |
-| `MCP_OAUTH_REDIRECT_URIS` | OAuth público | vazio | Callbacks exatos dos clientes MCP, separados por vírgula. |
-| `MCP_OAUTH_STORAGE_BACKEND` | não | `memory` | Memória por processo, pasta `file` ou `dynamodb` experimental. |
-| `LOG_STREAM` | não | `stdout` | Logs JSON em `stdout` ou `stderr`. |
-| `MCP_OAUTH_DYNAMODB_TABLE`, `AWS_REGION` | DynamoDB | vazio | Tabela pré-criada e região AWS. |
-| `LOG_LEVEL` | não | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
-| `MCP_HOST` | não | `127.0.0.1` | Bind address do uvicorn. |
-| `MCP_PORT` | não | `8000` | Porta do uvicorn. |
-
-Veja [`.env.example`](.env.example). O servidor falha cedo se faltar variável obrigatória.
-
-### 💻 Instalação local
+Use Python 3.11, 3.12, or 3.13. Run these commands from the repository root.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install -U pip
-python -m pip install -e ".[dev]"
-```
-
-### ▶️ Subir o servidor
-
-```powershell
+python -m pip install --require-hashes -r requirements.txt
+python -m pip install --no-deps .
+python -m pip check
 python -m app
 ```
 
-O entrypoint (`src/app/__main__.py`) carrega `.env` da CWD, configura logging e inicia `uvicorn`. O servidor responde em `http://localhost:8000/mcp` (rota padrão do FastMCP HTTP transport).
+On Linux or macOS, activate the environment with `source .venv/bin/activate`. The entry point loads the local `.env` without replacing environment variables already set by the process.
 
-O modo `oauth` usa memória por padrão. Sessões em memória expiram ao reiniciar o processo. Consulte o [guia de operação](docs/operacao-mcp.md) para configurar o Entra, HTTPS, a pasta persistente, memória ou DynamoDB. A migração para FastMCP 4 pode exigir novo login.
+### 3. Verify the endpoint
 
-### 🧪 Validar autenticação
+Connect an MCP client to `http://localhost:8000/mcp`. An unauthenticated request should receive HTTP 401 with a discovery challenge. The protected resource metadata should be available without a token.
 
-Para investigar uso, latência, acessos negados e falhas, consulte o [guia de observabilidade](docs/observabilidade.md). A exportação OpenTelemetry é opcional. O perfil local mantém a auditoria JSON em stdout.
-
-Veja a [validação com Entra e as recomendações de segurança](docs/validacao-entra-mcp.md) para repetir os testes com credenciais reais.
-
-Sem token, deve retornar 401:
-
-```powershell
+```sh
 curl -i http://localhost:8000/mcp
-```
-
-Para conferir a descoberta do recurso protegido sem expor um token no histórico do terminal, execute:
-
-```powershell
 curl -s http://localhost:8000/.well-known/oauth-protected-resource/mcp
 ```
 
-Para validar chamadas autenticadas, execute `python -m pytest tests/integration/test_transport.py`. O teste usa uma chave efêmera e executa o protocolo MCP sobre HTTP no processo.
+Use the [Entra validation guide](docs/entra-validation.md) to run the interactive JWT smoke test. For a local protocol test without an Entra login, see [Testing](#testing).
 
----
+## Architecture
 
-## 📂 Estrutura de pastas
-
-```text
-.
-├── src/app/
-│   ├── __main__.py          # entrypoint: load_dotenv, configure_logging, uvicorn.run
-│   ├── server.py            # create_mcp / create_http_app
-│   ├── config.py            # Settings, ALLOWED_ROLES, load_settings()
-│   ├── logging_config.py    # structlog JSON + redaction de campos sensíveis
-│   ├── auth/
-│   │   ├── verifier.py      # RoleEnforcedJWTVerifier + build_auth_provider
-│   │   ├── policy.py        # escopo delegado, tenant e roles
-│   │   ├── checks.py        # require_roles(...) AuthCheck por tool
-│   │   └── oauth_storage.py  # estado OAuth em memória, pasta ou DynamoDB
-│   ├── middleware/
-│   │   ├── endpoint.py      # Host, Origin e HTTPS
-│   │   ├── correlation.py   # request_id + client_ip via contextvars
-│   │   └── audit.py         # eventos de sessão e tool calls
-│   └── tools/
-│       ├── __init__.py      # register_tools(mcp) registro explícito
-│       ├── soma.py
-│       ├── subtracao.py
-│       ├── multiplicacao.py
-│       └── divisao.py
-├── tests/
-│   ├── unit/                # config, verifier, middleware, logging, tools
-│   └── integration/         # factory + wiring
-├── scripts/
-│   ├── Provision-McpEntra.ps1
-│   ├── Remove-McpEntra.ps1
-│   ├── modules/McpEntra.psm1
-│   └── provisioning.md
-├── docs/
-│   ├── architecture.md
-│   └── adr/                 # decisões arquiteturais (0001..0005)
-├── Dockerfile
-├── pyproject.toml
-├── requirements.txt
-├── .env.example
-└── README.md
+```mermaid
+flowchart TD
+    Client[MCP client] --> HTTP[Correlation and HTTP security checks]
+    HTTP --> Auth[OAuth proxy or JWT verifier]
+    Auth -->|Discovery and signing keys| Entra[Microsoft Entra ID]
+    Auth -->|OAuth only| Store[Memory, file, or DynamoDB]
+    Auth --> Audit[Audit middleware]
+    Audit --> Check[Per-tool App Role check]
+    Check --> Tools[Explicitly registered tools]
+    HTTP -.-> Logs[Structured JSON logs]
+    Audit -.-> Logs
+    Auth -.-> Logs
+    Audit -.-> OTLP[Optional OpenTelemetry Collector]
 ```
 
-| Diretório | Responsabilidade |
+The HTTP layer assigns a request ID, checks the public endpoint, and processes trusted proxy headers. The provider verifies identity and delegated access. FastMCP applies authorization to tool discovery and execution. The audit middleware records the result and duration.
+
+| Responsibility | Implementation |
 |---|---|
-| `src/app/auth/` | Tudo relacionado à validação de token e autorização por App Roles. |
-| `src/app/middleware/` | Correlação e auditoria. Nada de negócio. |
-| `src/app/tools/` | Definição e registro de tools. **Único lugar para adicionar nova tool.** |
-| `scripts/` | Provisionamento Entra ID (PowerShell idempotente). |
-| `docs/adr/` | Registro imutável de decisões arquiteturais. |
-| `tests/unit/` | Testes isolados por módulo. |
-| `tests/integration/` | Wiring do app completo (factory + middleware). |
+| Application startup and composition | [Entry point](src/app/__main__.py), [server factory](src/app/server.py) |
+| Environment and defaults | [Settings](src/app/config.py) |
+| Token validation and authorization | [Providers](src/app/auth/verifier.py), [policy](src/app/auth/policy.py), [tool checks](src/app/auth/checks.py) |
+| OAuth state | [Storage factory](src/app/auth/oauth_storage.py) |
+| HTTP and audit boundaries | [Endpoint](src/app/middleware/endpoint.py), [correlation](src/app/middleware/correlation.py), [audit](src/app/middleware/audit.py) |
+| Logging and tracing | [Logging](src/app/logging_config.py), [instrumentation](src/app/telemetry.py), [exporters](src/app/otel_sdk.py) |
+| Tool registration | [Tool registry](src/app/tools/__init__.py) |
+| Infrastructure and automation | [Infrastructure](infra/), [scripts](scripts/), [CI](.github/workflows/ci.yml) |
 
----
+See the [architecture guide](docs/architecture.md) for the request lifecycle, trust boundaries, and design decisions.
 
-## 📝 Logs e auditoria
+## Authentication
 
-### 🔧 Pipeline de logs
+### OAuth proxy
 
-`logging_config.configure_logging()` configura `structlog` com:
+Set `AUTH_MODE=oauth` for clients that need browser-based sign-in. Register the server's Web callback in Entra. Separately, configure the approved MCP client callbacks on the proxy.
 
-- 🧾 Saída **JSON em stdout** (`structlog.processors.JSONRenderer`).
-- 🕒 Timestamp **ISO 8601 UTC**.
-- 🛡️ **Redaction automática** de chaves sensíveis (`authorization`, `access_token`, `client_secret`, `id_token`, `password`, `refresh_token`, `secret`, `token`), substituídas por `[REDACTED]`.
-- 🔌 **Bridge stdlib**: logs de `uvicorn`, `fastmcp` e bibliotecas terceiras também saem em JSON.
-- 🧵 `request_id` e `client_ip` via `contextvars`; `client_session` usa um hash truncado do `session_id` do contexto MCP em cada request.
+```mermaid
+sequenceDiagram
+    participant C as MCP client
+    participant B as Browser
+    participant M as FastMCP OAuth proxy
+    participant E as Entra ID
+    participant S as OAuth storage
+    C->>M: Discover authorization endpoints
+    C->>B: Open authorization URL with PKCE
+    B->>M: Request authorization
+    M-->>B: Redirect to Entra
+    B->>E: Sign in and consent
+    E-->>B: Redirect with authorization code
+    B->>M: Return to /auth/callback
+    M->>E: Exchange code
+    E-->>M: Delegated access token
+    M->>S: Save OAuth state
+    M-->>B: Redirect to approved client callback
+    C->>M: Exchange code with PKCE verifier
+    M-->>C: Proxy token
+    C->>M: Call MCP with proxy token
+    M->>S: Resolve upstream state
+    M->>M: Verify delegated access and roles
+```
 
-### 📡 Eventos emitidos
+### Direct JWT
 
-| Evento | Quando | Campos relevantes |
+Set `AUTH_MODE=jwt` when the client can acquire a delegated Entra access token for this API. Send it as `Authorization: Bearer <access-token>`. This mode does not need a client secret or OAuth storage.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant E as Entra ID
+    participant M as MCP server
+    C->>E: Request delegated API access
+    E-->>C: Access token
+    C->>M: MCP request with bearer token
+    M->>E: Obtain signing keys when needed
+    M->>M: Check signature, issuer, audience, expiry, tenant, scope and roles
+    alt Access denied
+        M-->>C: Authentication or authorization error
+    else Access granted
+        M->>M: Check tool permission and execute
+        M-->>C: MCP response with X-Request-ID
+    end
+```
+
+The expected v2 issuer is `https://login.microsoftonline.com/<tenant-id>/v2.0`. Use an access token intended for the configured API. ID tokens, Microsoft Graph tokens, and app-only credentials are unsuitable for these tools.
+
+### Failure handling
+
+| Condition | Expected behavior | Diagnostic event |
 |---|---|---|
-| `auth.token.invalid` | JWT mal formado, assinatura/expiração inválidas | (mensagem básica) |
-| `auth.token.rejected` | JWT válido sem App Role permitida | `subject`, `token_roles`, `reason` |
-| `auth.token.accepted` | JWT válido com role permitida | `subject`, `granted_roles` |
-| `mcp.client.connected` | Início de sessão MCP | `subject`, `oid`, `tid`, `roles`, `client_session` |
-| `mcp.tool.call.start` | Início da execução de uma tool | `tool`, `roles`, identidade |
-| `mcp.tool.call.success` | Tool retornou com sucesso | `tool`, `duration_ms`, identidade |
-| `mcp.tool.call.error` | Tool levantou exceção | `tool`, `error_type`, `duration_ms` |
+| Missing bearer token | HTTP 401 with resource metadata | `mcp.http.completed` |
+| Invalid signature, expiry, issuer, or audience | Reject token | `auth.token.invalid` or `auth.oauth.rejected` |
+| Missing delegated scope or approved role | Reject access | `auth.token.rejected` or `auth.oauth.rejected` |
+| Insufficient permission for a specific tool | Hide from discovery and deny execution | `auth.role.check` |
+| Invalid Host, Origin, or public transport | HTTP 403 | `mcp.http.completed` |
+| Missing required OAuth keys | Fail startup with configuration error | Startup diagnostics |
 
-### 👤 Como identificar o usuário
+## Configuration
 
-Cada evento de auditoria inclui:
+Use [.env.example](.env.example) for the complete list. The [operations guide](docs/operations.md) covers deployment profiles and recovery.
 
-- `subject`: identificador do principal (`sub` ou `oid`).
-- `oid`: Object ID (estável, recomendado para correlação confiável).
-- `tid`: Tenant ID.
-
-Para identificação estável entre rotações de `upn`, prefira `oid`.
-
-### 🚫 O que **não** é logado
-
-- Argumentos das tools.
-- Valores retornados pelas tools.
-- Tokens (Bearer ou refresh).
-- Client secret.
-- Qualquer chave da lista de campos sensíveis.
-
-A ausência desses dados é validada por testes em `tests/unit/test_audit_middleware.py` e `tests/unit/test_verifier_logging.py`.
-
-### 🔗 Correlação
-
-- `request_id` é **sempre** gerado pelo servidor (UUID v4). Um `X-Request-ID` enviado pelo cliente é ignorado.
-- O id é devolvido no header `X-Request-ID` da resposta.
-- Todo log emitido durante a request carrega `request_id` automaticamente.
-- `client_ip` vem do `scope.client` por padrão. Só lê `X-Forwarded-For` quando `TRUST_PROXY_HEADERS=true`.
-
----
-
-## 🛡️ Segurança
-
-### ✅ Controles implementados
-
-- 🔍 **Validação completa de JWT**: assinatura via JWKS do tenant, issuer (`https://login.microsoftonline.com/{tenant}/v2.0`), audience (`api://{client_id}`), expiração, `nbf`.
-- 🆕 **Token v2 obrigatório**: `requestedAccessTokenVersion=2` na App Registration. Tokens v1 são rejeitados.
-- 👥 **App Roles em vez de scopes**: autorização exige claim `roles` com interseção em `{mcp-trc-read, mcp-trc-admin}`. Usuários não podem se auto-conceder.
-- 🙈 **Filtragem de `tools/list`**: o LLM nunca enxerga uma tool fora do seu role set, eliminando uma classe de prompt-injection.
-- 🔁 **Enforcement duplo**: `tools/list` filtra, `tools/call` re-valida via `require_roles`.
-- 🔒 **Segredos por variável de ambiente**: nada hardcoded. Produção usa Key Vault + Managed Identity.
-- 👷 **Container não-root**: UID/GID 10001 no `Dockerfile`.
-- 🧹 **Sanitização de logs**: campos sensíveis substituídos por `[REDACTED]` antes do `JSONRenderer`.
-- 🆔 **`X-Request-ID` server-side**: cliente não consegue forjar correlação.
-- 🚦 **`X-Forwarded-For` opt-in**: `TRUST_PROXY_HEADERS=false` por padrão.
-
-### 💡 Boas práticas operacionais
-
-- 👨‍👩‍👧 Atribua App Roles a **grupos de segurança**, não a usuários individuais.
-- ⏱️ Em produção, habilite **Continuous Access Evaluation** para revogação imediata.
-- 🔐 Mantenha `AZURE_CLIENT_SECRET` no Key Vault e rotacione com frequência.
-- 🚫 Não comite `.env` (já no `.gitignore`).
-- 📊 Reveja os eventos `auth.token.rejected` no Log Analytics. Picos podem indicar tentativas de acesso indevido.
-- 📦 Atualize as dependências do `requirements.txt` regularmente. `pip-audit` está disponível em `[lint]`.
-
-Reportar vulnerabilidades: ver [`SECURITY.md`](SECURITY.md).
-
----
-
-## 🧰 Tools MCP
-
-As quatro tools incluídas (`soma`, `subtracao`, `multiplicacao`, `divisao`) existem como **referência técnica**, não como foco do produto. Seguem o **mesmo template** para servir de exemplo replicável. Cada uma:
-
-- mora em um arquivo próprio em `src/app/tools/`,
-- expõe entrada simples com tipos primitivos,
-- define `ToolAnnotations` e `output_schema` explícitos,
-- aplica `auth=require_roles("mcp-trc-read", "mcp-trc-admin")`.
-
-O registro é **explícito** em `src/app/tools/__init__.py`:
-
-```python
-from fastmcp import FastMCP
-from .divisao import divisao
-from .multiplicacao import multiplicacao
-from .soma import soma
-from .subtracao import subtracao
-
-
-def register_tools(mcp: FastMCP) -> None:
-    mcp.add_tool(soma)
-    mcp.add_tool(subtracao)
-    mcp.add_tool(multiplicacao)
-    mcp.add_tool(divisao)
-```
-
-### 🛡️ Como as tools são protegidas
-
-Cada tool recebe `auth=require_roles(...)`. Isso protege tanto a **listagem** quanto a **execução**: o `tools/list` é filtrado por token e o `tools/call` re-valida no momento da chamada.
-
-### ➕ Adicionar uma nova tool
-
-1. Crie `src/app/tools/<nome>.py` copiando a estrutura de `soma.py`.
-2. Defina `Tool.from_function(...)` com `name`, `title`, `description`, `annotations`, `output_schema` e `auth=require_roles(...)`.
-3. Importe a tool em `src/app/tools/__init__.py` e adicione `mcp.add_tool(<nome>)` em `register_tools`.
-4. Cubra com teste em `tests/unit/test_arithmetic_tools.py` (mesmo padrão) e atualize `tests/unit/test_tool_registration.py` se necessário.
-
----
-
-## ♻️ Como reutilizar este projeto
-
-Para começar um novo servidor MCP corporativo a partir deste repositório:
-
-| Quero alterar... | Edite... |
+| Variable | Default or requirement |
 |---|---|
-| Nome do projeto, dependências, metadata | `pyproject.toml`, `README.md` |
-| App Roles permitidas | `ALLOWED_ROLES` em `src/app/config.py` e os nomes em `scripts/Provision-McpEntra.ps1` |
-| Tenant/App padrão para dev | `.env` (nunca comite) |
-| Tools expostas | substitua os arquivos em `src/app/tools/` e atualize `register_tools` |
-| Eventos de auditoria adicionais | `src/app/middleware/audit.py` |
-| Campos sensíveis a redigir | `_SENSITIVE_KEYS` em `src/app/logging_config.py` |
-| Middleware adicional (rate limit, CSP, etc.) | adicione em `create_http_app` em `src/app/server.py` |
-| Modo OAuth scopes específicos | `required_scopes` / `additional_authorize_scopes` em `src/app/auth/verifier.py` |
-| Provisionamento Entra ID | `scripts/modules/McpEntra.psm1` (helpers) e `scripts/Provision-McpEntra.ps1` |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` | Directory and application GUIDs |
+| `AUTH_MODE` | `oauth` or explicitly `jwt` |
+| `AZURE_CLIENT_SECRET`, `FASTMCP_JWT_SIGNING_KEY` | Independent secrets required for OAuth |
+| `MCP_OAUTH_REDIRECT_URIS` | Comma-separated exact client callbacks required for public OAuth |
+| `MCP_OAUTH_STORAGE_BACKEND` | `memory` by default, `file` for a private directory, or experimental `dynamodb` |
+| `MCP_OAUTH_STORAGE_DIR` | Private directory for `file`, mounted at `/data/oauth` in Docker |
+| `MCP_OAUTH_STORAGE_ENCRYPTION_KEY` | Separate Fernet key for `file` and `dynamodb` |
+| `MCP_OAUTH_DYNAMODB_TABLE`, `AWS_REGION` | Required for DynamoDB |
+| `MCP_BASE_URL` | `http://localhost:8000` locally, HTTPS for public endpoints |
+| `MCP_HOST`, `MCP_PORT` | `127.0.0.1` and `8000` for local execution |
+| `TRUST_PROXY_HEADERS`, `MCP_TRUSTED_PROXIES` | Disabled by default. List the trusted proxy IPs or CIDR ranges when enabled |
+| `LOG_LEVEL`, `LOG_STREAM` | `INFO` and `stdout` |
+| `OTEL_ENABLED` | `false`. Enable after installing the telemetry profile and configuring a Collector |
 
-### 📋 Arquivos que **sempre** devem ser revisados num novo fork
+Memory storage loses sessions on restart. Use a single process for that profile. Sharing OAuth state alone does not guarantee HTTP session continuity across replicas.
 
-- `README.md`
-- `.env.example`
-- `pyproject.toml` (nome, descrição, URLs)
-- `src/app/config.py` (`ALLOWED_ROLES` precisa refletir as roles do seu domínio)
-- `src/app/auth/verifier.py` (tenant e claims esperadas)
-- `src/app/auth/checks.py` (roles permitidas)
-- `src/app/server.py` (composição de middlewares)
-- `src/app/middleware/audit.py` (eventos do domínio)
-- `src/app/middleware/correlation.py` (política de proxy)
-- `src/app/tools/__init__.py` (catálogo de tools)
-- `scripts/Provision-McpEntra.ps1` (defaults de display name e grupos)
-- `SECURITY.md` (canal de report)
+## Security
 
----
+- Entra manages group membership. The server evaluates validated App Roles and delegated scope without requesting group claims. Audit assignments in the enterprise application because the token cannot distinguish group grants from direct grants.
+- Restrict the backend to a private network. Expose HTTPS at the ingress and replace forwarded headers at the trusted edge.
+- Keep credentials in a secret manager. A workload identity can retrieve server secrets without granting that workload access to the MCP tools.
+- Use a new request ID for each HTTP request. Treat client-reported names, versions, and session identifiers as untrusted metadata.
+- Review tool schemas, descriptions, roles, and side effects before adding tools. Apply request size, rate, concurrency, and timeout limits at the edge.
+- Follow the [disclosure policy](SECURITY.md) and the [security review](docs/entra-validation.md) for operational checks.
 
-## ✅ Testes e build
+## Observability
 
-```powershell
-pytest -q
-ruff check .
-mypy
+The server writes structured JSON to stdout by default. Set `LOG_STREAM=stderr` to switch streams. The audit pipeline records tool names, duration, identity, roles, and outcomes without collecting tool arguments or results.
+
+| Event | Meaning |
+|---|---|
+| `auth.token.accepted`, `auth.oauth.accepted` | The provider accepted the delegated identity |
+| `auth.role.check` | A tool permission check ran during discovery or execution |
+| `mcp.client.connected`, `mcp.tools.list` | Session initialization or discovery |
+| `mcp.tool.call.start`, `mcp.tool.call.success`, `mcp.tool.call.error` | Tool execution and outcome |
+| `mcp.http.completed` | HTTP response status and duration |
+
+Use `tid` and `oid` to identify a user in a directory. Match `X-Request-ID` to `request_id`. With telemetry enabled, follow `trace_id` across spans. See [Observability](docs/observability.md) for Fluent Bit, CloudWatch, X-Ray, and Dynatrace.
+
+## Tools
+
+The existing MCP identifiers and the `resultado` result key remain stable for clients. All four tools accept two integers, `a` and `b`, and return the operands and result. Both roles can invoke all four tools.
+
+| Identifier | Operation | Result for a = 6, b = 2 |
+|---|---|---|
+| `soma` | Addition | 8 |
+| `subtracao` | Subtraction | 4 |
+| `multiplicacao` | Multiplication | 12 |
+| `divisao` | Division, with a nonzero divisor | 3 |
+
+To add a tool, create a module under `src/app/tools/`. Define a typed function, a clear description, an output schema, accurate `ToolAnnotations`, and an explicit `auth=require_roles(...)` policy. Register it in `register_tools()`. Update the bounded telemetry labels, discovery tests, authorization tests, and smoke test inventory.
+
+## Testing
+
+For editable development, install the development extras in a separate virtual environment.
+
+```sh
+python -m pip install -e ".[dev]"
+python -m pytest -q
+ruff check src tests scripts/verify_entra.py
+ruff format --check src tests scripts/verify_entra.py
+mypy src tests scripts/verify_entra.py
+python -m pip install build
 python -m build
 ```
 
-A suite cobre `Settings`, `RoleEnforcedJWTVerifier` (aceitação, rejeição, logging sem vazamento), `AuditMiddleware`, `CorrelationMiddleware`, configuração de logs e a fábrica HTTP.
+Run `./tests/powershell/Provision.Tests.ps1` in PowerShell to exercise provisioning checks without changing Azure. The AWS and OTLP tests require their optional dependencies. CI runs the supported Python versions against all three dependency profiles.
 
----
+## Deployment
 
-## 🐳 Execução com Docker
+### Docker
 
-```powershell
+Build the default image and publish the local port only on loopback. The following commands assume that the environment file contains the required credentials.
+
+```sh
 docker build -t fastmcp-auth-entraid .
-docker run --rm -p 127.0.0.1:8000:8000 `
-  -e AUTH_MODE=jwt `
-  -e AZURE_TENANT_ID=<tenant-id> `
-  -e AZURE_CLIENT_ID=<client-id> `
-  -e MCP_BASE_URL=http://localhost:8000 `
-  fastmcp-auth-entraid
+docker run --rm --env-file .env -e MCP_HOST=0.0.0.0 -p 127.0.0.1:8000:8000 fastmcp-auth-entraid
 ```
 
-O `Dockerfile` é multi-stage (build venv até runtime slim), executa como usuário não-root (UID 10001) e expõe a porta 8000.
-
-### OAuth com volume persistente
+For persistent OAuth state, provide a separate Fernet key and mount a private volume.
 
 ```powershell
-docker run --rm -p 127.0.0.1:8000:8000 `
-  -e AUTH_MODE=oauth `
-  -e AZURE_TENANT_ID=<tenant-id> `
-  -e AZURE_CLIENT_ID=<client-id> `
-  -e AZURE_CLIENT_SECRET=<client-secret> `
-  -e FASTMCP_JWT_SIGNING_KEY=<stable-jwt-signing-key> `
-  -e MCP_OAUTH_STORAGE_ENCRYPTION_KEY=<fernet-key> `
-  -e MCP_BASE_URL=http://localhost:8000 `
-  -e MCP_OAUTH_STORAGE_BACKEND=file `
-  -e MCP_OAUTH_STORAGE_DIR=/data/oauth `
-  -v fastmcp-oauth-data:/data `
-  fastmcp-auth-entraid
+docker run --rm --env-file .env -p 127.0.0.1:8000:8000 `
+  -e MCP_HOST=0.0.0.0 -e AUTH_MODE=oauth `
+  -e MCP_OAUTH_STORAGE_BACKEND=file -e MCP_OAUTH_STORAGE_DIR=/data/oauth `
+  -v fastmcp-oauth-data:/data fastmcp-auth-entraid
 ```
 
-Se o volume `/data` não persistir, o proxy perde o estado e pode pedir novo login.
+The runtime image uses a non-root user with UID 10001. Select an optional build profile with `--build-arg LOCKFILE=requirements-aws.txt` or `--build-arg LOCKFILE=requirements-observability.txt`.
 
-### ☁️ Azure Container Apps
+### Azure Container Apps
 
-Recomendado para produção:
+Set `MCP_BASE_URL` to the public HTTPS origin. Configure the corresponding Web callback in Entra, inject secrets through Key Vault references, and restrict proxy trust to the ingress. Use persistent storage when sessions must survive restarts.
 
-- `AUTH_MODE=jwt` quando o cliente já obtém o token (portais, automações, OBO).
-- `AZURE_CLIENT_SECRET` (se `AUTH_MODE=oauth`) lido do Key Vault via Managed Identity.
-- `MCP_BASE_URL` igual à URL pública do app (`https://<app>.azurecontainerapps.io`).
-- `TRUST_PROXY_HEADERS=true` somente quando o ingress for confiável.
+## Further reading
 
----
-
-## 📚 Documentação complementar
-
-- [`docs/architecture.md`](docs/architecture.md): princípios arquiteturais, fronteiras de confiança e checklist para novos projetos.
-- [`docs/adr/`](docs/adr/): registros de decisão (ADR-0001 a ADR-0005).
-- [`scripts/provisioning.md`](scripts/provisioning.md): uso detalhado dos scripts PowerShell de provisionamento.
-- [`SECURITY.md`](SECURITY.md): política de divulgação coordenada.
-
----
-
-## 🔗 Referências
-
-- [FastMCP](https://gofastmcp.com)
-- [FastMCP, Azure integration](https://gofastmcp.com/integrations/azure)
-- [App Roles no Microsoft Entra ID](https://learn.microsoft.com/pt-br/entra/identity-platform/howto-add-app-roles-in-apps)
-- [Continuous Access Evaluation](https://learn.microsoft.com/pt-br/entra/identity/conditional-access/concept-continuous-access-evaluation)
-- [Model Context Protocol, spec](https://modelcontextprotocol.io)
+- [Architecture decisions](docs/adr/index.md)
+- [Historical security plan](docs/security-plan.md) and [dependency inventory](docs/security-inventory.md)
+- [FastMCP](https://gofastmcp.com) and [MCP specification](https://modelcontextprotocol.io)
+- [Microsoft Entra App Roles](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps)
