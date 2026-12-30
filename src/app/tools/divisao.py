@@ -14,10 +14,10 @@ def _divisao(a: int, b: int) -> dict:
 divisao: Tool = Tool.from_function(
     _divisao,
     name="divisao",
-    title="Divisão",
+    title="Division",
     description="Divide the first number by the second and return the operands plus the result.",
     annotations=ToolAnnotations(
-        title="Divisão",
+        title="Division",
         read_only_hint=True,
         destructive_hint=False,
         idempotent_hint=True,

@@ -6,10 +6,9 @@ from .policy import read_roles
 
 
 def require_roles(*roles: str) -> AuthCheck:
-    """AuthCheck que valida App Roles do Entra ID (claim 'roles').
+    """Allow access when the Entra token carries any of the specified App Roles.
 
-    Passa se token tiver qualquer uma das roles especificadas (OR).
-    Usado em auth= por tool para filtrar tools/list e bloquear execução.
+    FastMCP applies this check to both tools/list and tools/call.
     """
     required = set(roles)
 

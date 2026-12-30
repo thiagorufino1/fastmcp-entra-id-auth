@@ -97,8 +97,8 @@ Set-McpTokenVersion2 -ObjectId $objectId
 $scopeId = Set-McpAccessAsUserScope -ObjectId $objectId
 
 $roleSpecs = @{
-    Read  = @{ Value = 'mcp-trc-read';  DisplayName = 'MCP Read';  Description = 'Acesso de leitura as ferramentas MCP' }
-    Admin = @{ Value = 'mcp-trc-admin'; DisplayName = 'MCP Admin'; Description = 'Acesso administrativo as ferramentas MCP' }
+    Read  = @{ Value = 'mcp-trc-read';  DisplayName = 'MCP Read';  Description = 'Read access to MCP tools' }
+    Admin = @{ Value = 'mcp-trc-admin'; DisplayName = 'MCP Admin'; Description = 'Administrative access to MCP tools' }
 }
 $roleIds = Set-McpAppRoles -ObjectId $objectId -Roles $roleSpecs
 

@@ -12,10 +12,10 @@ def _multiplicacao(a: int, b: int) -> dict:
 multiplicacao: Tool = Tool.from_function(
     _multiplicacao,
     name="multiplicacao",
-    title="Multiplicação",
+    title="Multiplication",
     description="Multiply two numbers and return the operands plus the result.",
     annotations=ToolAnnotations(
-        title="Multiplicação",
+        title="Multiplication",
         read_only_hint=True,
         destructive_hint=False,
         idempotent_hint=True,
