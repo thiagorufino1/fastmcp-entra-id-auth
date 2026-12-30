@@ -20,25 +20,90 @@ function Write-Ok {
 }
 
 function Invoke-AzJson {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory, ValueFromRemainingArguments)]
-        [string[]]$Args
-    )
-    $output = & az @Args 2>&1
+    # Forward CLI flags verbatim. Advanced binding treats -o as OutVariable/OutBuffer.
+    $output = & az @args 2>&1
     if ($LASTEXITCODE -ne 0) {
-        throw "az command failed: $($Args -join ' ')`n$output"
+        throw "Azure CLI failed (exit $LASTEXITCODE)"
     }
     if (-not $output) { return $null }
     return ($output | Out-String | ConvertFrom-Json)
 }
 
-function Get-AppRegistrationByName {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$DisplayName)
-    $apps = Invoke-AzJson ad app list --display-name $DisplayName --query "[].{appId:appId, objectId:id, displayName:displayName}" -o json
-    if (-not $apps) { return $null }
-    return @($apps)[0]
+function Resolve-McpObject {
+    param([ValidateSet('applications','groups')][string]$Kind,
+          [string]$Name, [string]$ExpectedId, [string]$OwnerId)
+    if ([string]::IsNullOrWhiteSpace($Name)) { throw 'Missing display name' }
+    $filter = [Uri]::EscapeDataString("displayName eq '" + $Name.Replace("'", "''") + "'")
+    $uri = "https://graph.microsoft.com/v1.0/${Kind}?`$filter=$filter"
+    $result = Invoke-AzJson rest --method GET --uri $uri -o json
+    if ($result.PSObject.Properties['@odata.nextLink'] -or @($result.value).Count -gt 1) {
+        throw "Ambiguous $Kind name: $Name"
+    }
+    if (-not $result.value) {
+        if ($ExpectedId) { throw "Expected object missing: $Name" }
+        return
+    }
+    $item = $result.value | Select-Object -First 1
+    if (-not $ExpectedId -or [guid]$ExpectedId -ne [guid]$item.id) {
+        throw "Explicit matching object ID required for $Name"
+    }
+    if ($Kind -eq 'groups' -and (-not $item.securityEnabled -or $item.groupTypes -contains 'DynamicMembership')) {
+        throw "Expected assigned security group: $Name"
+    }
+    if ($Kind -eq 'applications' -and $item.signInAudience -ne 'AzureADMyOrg') {
+        throw 'Expected single-tenant application'
+    }
+    $owners = Invoke-AzJson rest --method GET --uri "https://graph.microsoft.com/v1.0/$Kind/$($item.id)/owners" -o json
+    if ($owners.PSObject.Properties['@odata.nextLink'] -or @($owners.value).Count -ne 1 -or
+        [guid]$owners.value[0].id -ne [guid]$OwnerId) { throw "Unverified owners for $Name" }
+    return $item
+}
+
+function Get-McpDeployment {
+    param([string]$AppName, [string]$ReadName, [string]$AdminName,
+          [string]$AppId, [string]$ReadId, [string]$AdminId, [guid[]]$ApprovedAdminMembers)
+    if ($ReadName -eq $AdminName) { throw 'Distinct group names required' }
+    $user = Invoke-AzJson ad signed-in-user show -o json
+    $app = Resolve-McpObject applications $AppName $AppId $user.id
+    $read = Resolve-McpObject groups $ReadName $ReadId $user.id
+    $admin = Resolve-McpObject groups $AdminName $AdminId $user.id
+    if ($admin) {
+        $members = Invoke-AzJson rest --method GET --uri "https://graph.microsoft.com/v1.0/groups/$($admin.id)/members" -o json
+        if ($members.PSObject.Properties['@odata.nextLink']) { throw 'Admin membership requires review' }
+        foreach ($member in $members.value) {
+            if ($member.'@odata.type' -ne '#microsoft.graph.user' -or [guid]$member.id -notin $ApprovedAdminMembers) {
+                throw 'Unapproved admin member'
+            }
+        }
+    }
+    return @{ App=$app; Read=$read; Admin=$admin; Owner=$user.id }
+}
+
+function Write-McpPrivateFile {
+    param([string]$Path, [string]$Content)
+    $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    if ($env:OS -eq 'Windows_NT') {
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+        $acl = [Security.AccessControl.FileSecurity]::new()
+        $acl.SetAccessRuleProtection($true, $false)
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow'))
+        if ($PSVersionTable.PSEdition -eq 'Desktop') {
+            $stream = [IO.FileStream]::new($target,'CreateNew','FullControl','None',4096,'None',$acl)
+        } else {
+            $stream = [IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($target),'CreateNew','FullControl','None',4096,'None',$acl)
+        }
+    } else {
+        $options = [IO.FileStreamOptions]::new()
+        $options.Mode = 'CreateNew'
+        $options.Access = 'Write'
+        $options.Share = 'None'
+        $options.UnixCreateMode = 'UserRead, UserWrite'
+        $stream = [IO.FileStream]::new($target,$options)
+    }
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($Content)
+        $stream.Write($bytes,0,$bytes.Length)
+    } finally { $stream.Dispose() }
 }
 
 function New-McpAppRegistration {
@@ -48,12 +113,7 @@ function New-McpAppRegistration {
         [string]$SignInAudience = 'AzureADMyOrg'
     )
     Write-Step "App Registration: $DisplayName"
-    $existing = Get-AppRegistrationByName -DisplayName $DisplayName
-    if ($existing) {
-        Write-Ok "already exists (appId=$($existing.appId))"
-        return $existing
-    }
-    $created = Invoke-AzJson ad app create --display-name $DisplayName --sign-in-audience $SignInAudience --query "{appId:appId, objectId:id, displayName:displayName}" -o json
+    $created = Invoke-AzJson ad app create --display-name $DisplayName --sign-in-audience $SignInAudience --web-redirect-uris http://localhost:8000/auth/callback --query "{appId:appId, objectId:id, displayName:displayName}" -o json
     Write-Ok "created (appId=$($created.appId))"
     return $created
 }
@@ -175,13 +235,18 @@ function Set-McpAppRoles {
         $spec = $Roles[$key]
         if ($existingByValue.ContainsKey($spec.Value)) {
             $existing = $existingByValue[$spec.Value]
+            if (-not $existing.isEnabled) { throw "Disabled role requires review: $($spec.Value)" }
+            if (($existing.allowedMemberTypes -join ',') -ne 'User') {
+                $existing.allowedMemberTypes = @('User')
+                $needsPatch = $true
+            }
             Write-Ok "role '$($spec.Value)' already exists (id=$($existing.id))"
             $result[$spec.Value] = $existing.id
             continue
         }
         $roleId = [System.Guid]::NewGuid().ToString()
         $newAppRoles += @{
-            allowedMemberTypes = @('User', 'Application')
+            allowedMemberTypes = @('User')
             description        = $spec.Description
             displayName        = $spec.DisplayName
             id                 = $roleId
@@ -231,8 +296,8 @@ function New-McpClientSecret {
         [int]$Years = 1,
         [string]$DisplayName = 'mcp-lab-secret'
     )
-    Write-Step "Client Secret (rotates on every run)"
-    $secret = Invoke-AzJson ad app credential reset --id $AppId --years $Years --display-name $DisplayName --query "{password:password, endDateTime:endDateTime}" -o json --only-show-errors
+    Write-Step "Client Secret (append only)"
+    $secret = Invoke-AzJson ad app credential reset --append --id $AppId --years $Years --display-name $DisplayName --query "{password:password, endDateTime:endDateTime}" -o json --only-show-errors
     Write-Ok "issued (expires=$($secret.endDateTime))"
     return $secret.password
 }
@@ -274,24 +339,17 @@ function New-McpSecurityGroup {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$DisplayName,
+        [Parameter(Mandatory)][guid]$OwnerId,
         [string]$MailNickname = $null
     )
     Write-Step "Security Group: $DisplayName"
-    $existing = Invoke-AzJson rest --method GET `
-        --uri "https://graph.microsoft.com/v1.0/groups?`$filter=displayName eq '$DisplayName'" `
-        -o json
-    if ($existing.value -and @($existing.value).Count -gt 0) {
-        $g = @($existing.value)[0]
-        Write-Ok "already exists (id=$($g.id))"
-        return $g.id
-    }
-
     if (-not $MailNickname) { $MailNickname = $DisplayName }
     $body = @{
         displayName     = $DisplayName
         mailEnabled     = $false
         mailNickname    = $MailNickname
         securityEnabled = $true
+        'owners@odata.bind' = @("https://graph.microsoft.com/v1.0/users/$OwnerId")
     } | ConvertTo-Json -Compress
 
     $bodyFile = New-TemporaryFile
@@ -305,6 +363,31 @@ function New-McpSecurityGroup {
         return $created.id
     }
     finally { Remove-Item $bodyFile -Force -ErrorAction SilentlyContinue }
+}
+
+function Assert-McpGroupAssignments {
+    param([guid]$ResourceId, [hashtable]$Expected)
+    $assignments = Invoke-AzJson rest --method GET `
+        --uri "https://graph.microsoft.com/v1.0/servicePrincipals/$ResourceId/appRoleAssignedTo" -o json
+    if ($assignments.PSObject.Properties['@odata.nextLink']) { throw 'Review all assignment pages' }
+    foreach ($entry in $assignments.value) {
+        $group = $Expected[[string]$entry.appRoleId]
+        if ($entry.principalType -ne 'Group' -or -not $group -or $entry.principalId -ne $group) {
+            throw 'Unexpected app role assignment. Review direct, application or unrelated grants.'
+        }
+    }
+}
+
+function Enable-McpGroupAccess {
+    param([Parameter(Mandatory)][guid]$ResourceId,[Parameter(Mandatory)][hashtable]$Expected)
+    Assert-McpGroupAssignments -ResourceId $ResourceId -Expected $Expected
+    $file = New-TemporaryFile
+    try {
+        '{"appRoleAssignmentRequired":true}' | Set-Content -LiteralPath $file -Encoding ascii
+        Invoke-AzJson rest --method PATCH `
+            --uri "https://graph.microsoft.com/v1.0/servicePrincipals/$ResourceId" `
+            --headers "Content-Type=application/json" --body "@$file" | Out-Null
+    } finally { Remove-Item -LiteralPath $file -Force }
 }
 
 function Set-McpAppRoleAssignment {
@@ -348,39 +431,19 @@ function Set-McpAppRoleAssignment {
 }
 
 function Remove-McpAppRegistration {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$DisplayName)
-    Write-Step "Remove App Registration: $DisplayName"
-    $existing = Get-AppRegistrationByName -DisplayName $DisplayName
-    if (-not $existing) {
-        Write-Ok "not present"
-        return
-    }
-    & az ad app delete --id $existing.appId 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Failed to delete app registration" }
-    Write-Ok "deleted (appId=$($existing.appId))"
+    param([Parameter(Mandatory)][guid]$ObjectId)
+    Invoke-AzJson rest --method DELETE --uri "https://graph.microsoft.com/v1.0/applications/$ObjectId" | Out-Null
 }
 
 function Remove-McpSecurityGroup {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$DisplayName)
-    Write-Step "Remove Security Group: $DisplayName"
-    $existing = Invoke-AzJson rest --method GET `
-        --uri "https://graph.microsoft.com/v1.0/groups?`$filter=displayName eq '$DisplayName'" `
-        -o json
-    if (-not $existing.value -or @($existing.value).Count -eq 0) {
-        Write-Ok "not present"
-        return
-    }
-    $g = @($existing.value)[0]
-    Invoke-AzJson rest --method DELETE --uri "https://graph.microsoft.com/v1.0/groups/$($g.id)" | Out-Null
-    Write-Ok "deleted (id=$($g.id))"
+    param([Parameter(Mandatory)][guid]$ObjectId)
+    Invoke-AzJson rest --method DELETE --uri "https://graph.microsoft.com/v1.0/groups/$ObjectId" | Out-Null
 }
 
 Export-ModuleMember -Function `
     Write-Step, Write-Info, Write-Ok, `
-    Invoke-AzJson, Get-AppRegistrationByName, `
+    Invoke-AzJson, Get-McpDeployment, Write-McpPrivateFile, `
     New-McpAppRegistration, Set-McpTokenVersion2, Set-McpIdentifierUri, `
     Set-McpAccessAsUserScope, Set-McpAppRoles, New-McpServicePrincipal, `
     New-McpClientSecret, Grant-McpAdminConsent, New-McpSecurityGroup, `
-    Set-McpAppRoleAssignment, Remove-McpAppRegistration, Remove-McpSecurityGroup
+    Enable-McpGroupAccess, Set-McpAppRoleAssignment, Remove-McpAppRegistration, Remove-McpSecurityGroup

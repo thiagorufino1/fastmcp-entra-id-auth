@@ -25,6 +25,10 @@
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
     [Parameter(Mandatory)][string]$TenantId,
+    [string]$AppObjectId,
+    [string]$ReadGroupObjectId,
+    [string]$AdminGroupObjectId,
+    [guid[]]$ApprovedAdminMembers = @(),
     [string]$DisplayName = 'mcp-lab',
     [string]$ReadGroupName = 'mcp-trc-read',
     [string]$AdminGroupName = 'mcp-trc-admin',
@@ -59,14 +63,16 @@ if (-not $Force) {
     }
 }
 
-if ($PSCmdlet.ShouldProcess($DisplayName, 'Remove App Registration')) {
-    Remove-McpAppRegistration -DisplayName $DisplayName
+$deployment = Get-McpDeployment -AppName $DisplayName -ReadName $ReadGroupName -AdminName $AdminGroupName `
+    -AppId $AppObjectId -ReadId $ReadGroupObjectId -AdminId $AdminGroupObjectId -ApprovedAdminMembers $ApprovedAdminMembers
+if ($deployment.App -and $PSCmdlet.ShouldProcess($DisplayName, 'Remove App Registration')) {
+    Remove-McpAppRegistration -ObjectId $deployment.App.id
 }
-if ($PSCmdlet.ShouldProcess($ReadGroupName, 'Remove Security Group')) {
-    Remove-McpSecurityGroup -DisplayName $ReadGroupName
+if ($deployment.Read -and $PSCmdlet.ShouldProcess($ReadGroupName, 'Remove Security Group')) {
+    Remove-McpSecurityGroup -ObjectId $deployment.Read.id
 }
-if ($PSCmdlet.ShouldProcess($AdminGroupName, 'Remove Security Group')) {
-    Remove-McpSecurityGroup -DisplayName $AdminGroupName
+if ($deployment.Admin -and $PSCmdlet.ShouldProcess($AdminGroupName, 'Remove Security Group')) {
+    Remove-McpSecurityGroup -ObjectId $deployment.Admin.id
 }
 
 Write-Host ""

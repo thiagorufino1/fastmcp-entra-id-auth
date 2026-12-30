@@ -1,7 +1,7 @@
 # Secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 .python-version
 .data/
 *.pem
