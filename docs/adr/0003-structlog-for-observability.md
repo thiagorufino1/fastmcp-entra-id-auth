@@ -30,7 +30,7 @@ that can layer on top later without re-architecting logging.
 Adopt **structlog** as the logging library. `app.logging_config.configure_logging()`
 sets up:
 
-- JSON output to stderr (`structlog.processors.JSONRenderer`)
+- JSON output to stdout by default, or stderr via `LOG_STREAM` (`structlog.processors.JSONRenderer`)
 - ISO UTC timestamps (`TimeStamper(fmt="iso", utc=True)`)
 - Context binding via `structlog.contextvars.merge_contextvars`
 - Stdlib bridge (`structlog.stdlib.ProcessorFormatter`) so upstream

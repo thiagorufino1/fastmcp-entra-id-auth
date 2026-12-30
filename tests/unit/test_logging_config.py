@@ -11,6 +11,7 @@ from app import logging_config
 
 @pytest.fixture(autouse=True)
 def _reset_state(monkeypatch):
+    monkeypatch.delenv("LOG_STREAM", raising=False)
     monkeypatch.setattr(logging_config, "_configured", False)
     structlog.reset_defaults()
     yield
@@ -45,7 +46,7 @@ class TestConfigureLogging:
         logger = structlog.get_logger("app.test")
         logger.info("event.fired", key="value", number=42)
         captured = capsys.readouterr()
-        line = captured.err.strip().splitlines()[-1]
+        line = captured.out.strip().splitlines()[-1]
         payload = json.loads(line)
         assert payload["event"] == "event.fired"
         assert payload["key"] == "value"
@@ -63,7 +64,7 @@ class TestConfigureLogging:
             token="opaque-token",
         )
         captured = capsys.readouterr()
-        line = captured.err.strip().splitlines()[-1]
+        line = captured.out.strip().splitlines()[-1]
         payload = json.loads(line)
         assert payload["password"] == "[REDACTED]"
         assert payload["client_secret"] == "[REDACTED]"
@@ -81,3 +82,12 @@ class TestConfigureLogging:
         logger = logging_config.get_logger("custom")
         assert hasattr(logger, "info")
         assert hasattr(logger, "bind")
+
+
+def test_stderr_override(monkeypatch, capsys):
+    monkeypatch.setenv("LOG_STREAM", "stderr")
+    logging_config.configure_logging(force=True)
+    structlog.get_logger().info("audit.test")
+    captured = capsys.readouterr()
+    assert json.loads(captured.err)["event"] == "audit.test"
+    assert not captured.out
