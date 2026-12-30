@@ -1,8 +1,8 @@
-# Inventário de dependências e alertas em 30/12/2026
+# Dependency and alert inventory, December 30, 2026
 
-Base `b06be28`. A coluna PyPI usa o campo info.version da API de cada pacote. O candidato combina execução e o extra DynamoDB em Linux x86-64 com CPython 3.12. Traço indica ausência nessa resolução. As ferramentas de desenvolvimento aparecem com o mínimo declarado.
+Baseline commit `b06be28`. The PyPI column records `info.version` from each package API at the time of review. The candidate combines runtime dependencies and the DynamoDB extra on Linux x86-64 with CPython 3.12. A dash indicates a package absent from that resolution. Development tools show their declared minimum versions.
 
-| Distribuição | Atual | PyPI | Candidato |
+| Distribution | Baseline | PyPI | Candidate |
 |---|---|---|---|
 | [aiofile](https://pypi.org/project/aiofile/) | 3.11.1 | 3.14.0 | 3.14.0 |
 | [annotated-types](https://pypi.org/project/annotated-types/) | 0.7.0 | 0.9.0 | 0.9.0 |
@@ -82,30 +82,30 @@ Base `b06be28`. A coluna PyPI usa o campo info.version da API de cada pacote. O 
 | [watchfiles](https://pypi.org/project/watchfiles/) | 1.2.0 | 1.3.0 | 1.3.0 |
 | [websockets](https://pypi.org/project/websockets/) | 16.0 | 17.4 | 17.4 |
 
-## Correspondência com os alertas abertos
+## Mapping to open alerts at the time of review
 
-Apenas #1 aponta para `pyproject.toml`. Os demais apontam para `requirements.txt`. Comparação de versões pelas faixas do GitHub, sem inferir explorabilidade.
+Only #1 refers to `pyproject.toml`. All other alerts refer to `requirements.txt`. This comparison uses the affected version ranges reported by GitHub. It does not establish exploitability.
 
-| Alerta | Gravidade | Pacote | Faixa afetada | Candidato |
+| Alert | Severity | Package | Affected range | Candidate |
 |---|---|---|---|---|
 | [#60](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/60) | high | mcp | `>= 1.9.1, < 1.30.0` | 2.4.1 |
 | [#59](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/59) | high | dnspython | `< 2.9.2` | 2.9.2 |
 | [#58](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/58) | medium | opentelemetry-api | `<= 1.45.1` | 1.46.2 |
-| [#57](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/57) | high | authlib | `>= 0.15, <= 1.9.0` | ausente |
+| [#57](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/57) | high | authlib | `>= 0.15, <= 1.9.0` | absent |
 | [#56](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/56) | medium | joserfc | `< 1.7.6` | 1.8.0 |
 | [#55](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/55) | high | joserfc | `< 1.7.5` | 1.8.0 |
 | [#54](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/54) | medium | mcp | `>= 1.10.0, < 1.30.0` | 2.4.1 |
 | [#53](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/53) | medium | mcp | `>= 1.8.0, < 1.30.0` | 2.4.1 |
 | [#52](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/52) | medium | mcp | `>= 1.10.0, < 1.30.0` | 2.4.1 |
-| [#51](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/51) | high | authlib | `< 1.9.1` | ausente |
-| [#50](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/50) | medium | authlib | `>= 1.6.0, < 1.9.0` | ausente |
-| [#49](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/49) | medium | authlib | `<= 1.8.0` | ausente |
-| [#48](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/48) | medium | authlib | `< 1.9.0` | ausente |
-| [#47](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/47) | medium | authlib | `< 1.9.0` | ausente |
-| [#46](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/46) | high | authlib | `>= 1.3.1, <= 1.8.0` | ausente |
-| [#45](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/45) | low | authlib | `<= 1.7.2` | ausente |
+| [#51](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/51) | high | authlib | `< 1.9.1` | absent |
+| [#50](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/50) | medium | authlib | `>= 1.6.0, < 1.9.0` | absent |
+| [#49](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/49) | medium | authlib | `<= 1.8.0` | absent |
+| [#48](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/48) | medium | authlib | `< 1.9.0` | absent |
+| [#47](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/47) | medium | authlib | `< 1.9.0` | absent |
+| [#46](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/46) | high | authlib | `>= 1.3.1, <= 1.8.0` | absent |
+| [#45](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/45) | low | authlib | `<= 1.7.2` | absent |
 | [#44](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/44) | high | dnspython | `< 2.9.0` | 2.9.2 |
-| [#43](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/43) | critical | authlib | `<= 1.8.0` | ausente |
+| [#43](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/43) | critical | authlib | `<= 1.8.0` | absent |
 | [#42](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/42) | critical | certifi | `>= 2019.03.09, < 2026.10.18` | 2026.11.20 |
 | [#41](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/41) | medium | fastmcp | `>= 3.0.0, < 3.4.10` | 4.2.12 |
 | [#40](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/40) | medium | opentelemetry-api | `<= 1.45.0` | 1.46.2 |
@@ -149,9 +149,9 @@ Apenas #1 aponta para `pyproject.toml`. Os demais apontam para `requirements.txt
 | [#2](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/2) | medium | starlette | `<= 1.0.0` | 1.11.2 |
 | [#1](https://github.com/thiagorufino1/fastmcp-entra-id-auth/security/dependabot/1) | medium | fastmcp | `>= 3.0.0, < 3.4.10` | 4.2.12 |
 
-## Resolução experimental completa
+## Complete experimental resolution
 
-Para reproduzir a auditoria, salvar o bloco em um arquivo temporário. O lock de produção ainda precisa ser gerado com hashes.
+Save the following block to a temporary file to reproduce the audit. For installation, use the hashed requirements files in the repository.
 
 ```text
 aiobotocore==3.10.0

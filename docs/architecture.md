@@ -1,139 +1,122 @@
-# Arquitetura
+# Architecture and trust boundaries
 
-Documento técnico complementar ao [`README.md`](../README.md). O README cobre **o que** existe e **como usar**. Este arquivo cobre **por que** o código está estruturado dessa forma, os **limites de confiança** e o **ciclo de vida** detalhado de uma requisição.
+The [README](../README.md) explains how to start the service. This guide describes how a request moves through the server and where each security decision belongs. The module layout is a project convention. MCP specifies protocol behavior and interoperability.
 
-Para o histórico de decisões individuais, ver [`adr/`](adr/).
+## Design principles
 
-## Princípios
+- Register tools explicitly. Review a tool's schema, permissions, and side effects before exposing it.
+- Default to the OAuth proxy, in-memory storage, loopback binding, and disabled proxy trust.
+- Validate required configuration at startup. Fail closed when identity, permissions, or required storage are unavailable.
+- Keep transport, identity, authorization, storage, and business logic separate.
+- Audit outcomes with stable event names. Keep credentials, arguments, and return values out of application audit events.
 
-- **Previsibilidade acima de conveniência**: registro explícito de tools, sem auto-discovery em produção.
-- **Segurança por padrão**: modo `oauth` é o default, secrets nunca vão para stdout, `TRUST_PROXY_HEADERS=false`.
-- **Fronteiras operacionais claras**: `auth`, `middleware`, `tools` e `config` são pacotes independentes. Um deles pode ser substituído sem mexer nos outros.
-- **Falhar cedo**: `Settings` valida no boot. Ausência de variável obrigatória aborta o processo.
-- **Logs de auditoria, não de depuração**: eventos têm nome estável (`auth.token.rejected`, `mcp.tool.call.success`) e nunca incluem payloads.
-- **Estado OAuth** — memória por padrão em processo único. Para persistir, selecione `file` ou o adaptador experimental `dynamodb`.
-
-## Responsabilidades
-
-O protocolo define o comportamento na comunicação. A organização interna abaixo é uma escolha do projeto.
-
-- `server.py` compõe a aplicação e gerencia o ciclo de vida dos recursos.
-- `middleware/endpoint.py` valida Host, Origin e HTTPS. `correlation.py` cobre a entrada HTTP e `audit.py` registra operações MCP.
-- `auth/verifier.py` integra os provedores. `auth/policy.py` valida o contexto delegado e interpreta roles. `auth/checks.py` aplica a autorização por ferramenta. O Entra gerencia os grupos.
-- `auth/oauth_storage.py` seleciona o backend de estado. `telemetry.py` define a instrumentação e `otel_sdk.py` carrega exportadores opcionais.
-- `tools/` contém funções de negócio com registro explícito. `infra/` reúne os modelos de implantação. Os testes ficam fora do pacote instalado.
-
-## Diagrama de componentes
+## Components
 
 ```mermaid
 flowchart LR
-    subgraph ASGI["ASGI app (create_http_app)"]
-      direction TB
-      C[CorrelationMiddleware]
-      F[FastMCP HTTP app]
-      C --> F
+    subgraph ASGI["ASGI application"]
+      Proxy[Trusted proxy handling] --> C[CorrelationMiddleware]
+      C --> F[FastMCP HTTP application]
     end
-
-    subgraph FastMCP
-      direction TB
-      Auth[AuthProvider<br/>JWT verifier ou OAuth Proxy]
-      A[AuditMiddleware]
-      Reg[Tool registry<br/>register_tools]
-      Auth --> A --> Reg
+    subgraph MCP["FastMCP server"]
+      Auth[JWT verifier or OAuth proxy] --> A[AuditMiddleware]
+      A --> Checks[Tool authorization] --> Reg[Explicit tool registry]
     end
-
-    Cfg[(Settings<br/>config.py)] --> Auth
-    Cfg --> C
-    Cfg --> Store[(OAuth client_storage<br/>memory / file / dynamodb)]
-    Log[(structlog pipeline<br/>logging_config.py)]
-    F --> FastMCP
-
-    Auth -. logs .-> Log
-    A -. logs .-> Log
-    C -. contextvars .-> Log
+    Cfg[Settings] --> Auth
+    Cfg --> Proxy
+    Auth --> Store[(OAuth state)]
+    F --> Auth
+    Auth -.-> Log[Structured logs]
+    A -.-> Log
+    C -.-> Log
+    A -.-> Telemetry[Optional OTLP export]
+    C -.-> Telemetry
 ```
 
-## Ciclo de vida de uma requisição (modo `jwt`)
+| Module | Responsibility |
+|---|---|
+| `__main__.py`, `server.py` | Load the environment, start Uvicorn, compose the ASGI application, and manage resource lifetimes |
+| `config.py` | Read settings and define the supported roles and defaults |
+| `middleware/endpoint.py` | Check Host, Origin, and the required public scheme |
+| `middleware/correlation.py` | Generate request IDs, bind context, record status and latency, and manage the telemetry lifecycle |
+| `middleware/audit.py` | Record session initialization, discovery, tool execution, identity, and outcomes |
+| `auth/verifier.py` | Integrate FastMCP's Entra providers and reject invalid delegated access |
+| `auth/policy.py`, `auth/checks.py` | Interpret validated claims and enforce each tool's allowed roles |
+| `auth/oauth_storage.py` | Select the memory, encrypted file, or experimental DynamoDB backend |
+| `logging_config.py`, `telemetry.py`, `otel_sdk.py` | Redact sensitive fields, instrument operations, and load optional exporters |
+| `tools/` | Define business operations and explicitly register them with the server |
+| `infra/`, `scripts/`, `tests/` | Keep deployment templates, provisioning, and verification separate from the installed application |
+
+## Direct JWT request lifecycle
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Cli as Cliente
-    participant Corr as CorrelationMiddleware
-    participant FMCP as FastMCP HTTP
-    participant V as RoleEnforcedJWTVerifier
-    participant Aud as AuditMiddleware
-    participant Chk as require_roles
-    participant Tool as Tool function
-
-    Cli->>Corr: HTTP request (Authorization: Bearer)
-    Corr->>Corr: gera request_id (UUID v4)
-    Corr->>Corr: bind_contextvars(request_id, client_ip)
-    Corr->>FMCP: scope com header X-Request-ID
-    FMCP->>V: verify_token(jwt)
-    V->>V: valida assinatura, iss, aud, exp, scp
-    V->>V: exige roles ∈ ALLOWED_ROLES
-    alt token recusado
-        V-->>FMCP: None
-        FMCP-->>Cli: 401
-    else token aceito
-        V-->>FMCP: AccessToken
-        FMCP->>Aud: on_call_tool(context)
-        Aud->>Aud: log mcp.tool.call.start
-        Aud->>Chk: encaminha
-        Chk->>Chk: confere claims.roles vs roles exigidas
-        alt sem role
-            Chk-->>Aud: erro de autorização
-            Aud->>Aud: log mcp.tool.call.error
-            FMCP-->>Cli: erro MCP
-        else autorizado
-            Chk->>Tool: executa
-            Tool-->>Chk: resultado
-            Chk-->>Aud: resultado
-            Aud->>Aud: log mcp.tool.call.success (duration_ms)
-            FMCP-->>Cli: 200 + X-Request-ID
+    participant Cli as Client
+    participant Corr as Correlation middleware
+    participant MCP as FastMCP
+    participant V as Entra verifier
+    participant Aud as Audit middleware
+    participant Chk as Role check
+    participant Tool as Tool handler
+    Cli->>Corr: POST /mcp with bearer token
+    Corr->>Corr: Bind request ID and client address
+    Corr->>MCP: Forward request
+    MCP->>V: Verify token
+    V->>V: Check signature, expiry, issuer, audience, tenant, scope, and roles
+    alt Missing or invalid access
+        V-->>MCP: Reject
+        MCP-->>Cli: HTTP 401 with X-Request-ID
+    else Valid user token
+        V-->>MCP: AccessToken
+        MCP->>Aud: Dispatch tools/call
+        Aud->>Aud: Record start
+        Aud->>Chk: Check required roles
+        alt Insufficient permissions
+            Chk-->>Aud: Authorization failure
+            Aud->>Aud: Record error
+            MCP-->>Cli: MCP error
+        else Authorized
+            Chk->>Tool: Execute validated operation
+            Tool-->>Aud: Result
+            Aud->>Aud: Record outcome and duration
+            MCP-->>Cli: Result with X-Request-ID
         end
     end
-    Corr->>Corr: unbind_contextvars
+    Corr->>Corr: Clear request context
 ```
 
-## Fronteiras de confiança
+For OAuth, FastMCP resolves proxy state and validates the upstream identity before applying the same delegated scope and role policy. See the [OAuth flow](../README.md#oauth-proxy).
 
-| Fronteira | Lado não confiável | Lado confiável | Controle |
-|---|---|---|---|
-| Header `Authorization` | Cliente | Servidor | Verificação criptográfica de JWT contra JWKS do Entra ID. |
-| Header `X-Request-ID` | Cliente | Servidor | Ignorado. Servidor sempre gera o próprio. |
-| Header `X-Forwarded-For` | Proxy upstream | Servidor | Lido apenas quando `TRUST_PROXY_HEADERS=true`. |
-| Claims do JWT | Entra ID | Servidor | Aceitas após validação completa. `roles` precisa intersectar `ALLOWED_ROLES`. |
-| Argumentos das tools | Cliente | Servidor | Não logados. Validação de tipos no schema da tool. |
-| Variáveis de ambiente | Operador | Processo | `Settings` valida formato e presença. Secrets jamais logados. |
+## Trust boundaries
 
-## Decisões registradas
+| Input | Control |
+|---|---|
+| Authorization header | Verify the token against the expected issuer, keys, audience, and lifetime before using claims. |
+| Directory identity | Require the configured tenant and delegated `access_as_user` scope. Reject application identities. |
+| Role assignments | Entra manages group membership. The server checks the signed `roles` claim. Audit direct assignments in Entra. |
+| Host, Origin, and forwarded headers | Restrict public origins, require HTTPS off loopback, and trust only configured proxy addresses. |
+| Incoming request IDs | Generate a fresh server-side ID. Use the returned `X-Request-ID` for troubleshooting. |
+| Client name and version | Treat these as client declarations. They do not authorize access. |
+| Tool arguments | Validate the input schema before execution. Keep payloads out of audit logs. |
+| OAuth state | Use private storage, encryption at rest for persistent backends, and independent signing and encryption keys. |
+| Environment | Inject secrets from an approved store. Restrict who can change configuration and read telemetry. |
 
-Os ADRs em [`adr/`](adr/) cobrem:
+## Design decisions
 
-- [ADR-0001](adr/0001-dual-auth-modes-jwt-and-oauth-proxy.md): por que dois modos de autenticação no mesmo binário.
-- [ADR-0002](adr/0002-app-roles-over-oauth-scopes.md): por que App Roles em vez de OAuth scopes.
-- [ADR-0003](adr/0003-structlog-for-observability.md): por que `structlog` com saída JSON.
-- [ADR-0004](adr/0004-powershell-for-entra-provisioning.md): por que PowerShell em vez de Terraform/Bicep.
-- [ADR-0005](adr/0005-reference-server-with-explicit-tool-registration.md): por que registro explícito de tools.
+- [ADR-0001](adr/0001-dual-auth-modes-jwt-and-oauth-proxy.md) covers the two authentication modes.
+- [ADR-0002](adr/0002-app-roles-over-oauth-scopes.md) explains role-based authorization.
+- [ADR-0003](adr/0003-structlog-for-observability.md) describes structured logging.
+- [ADR-0004](adr/0004-powershell-for-entra-provisioning.md) explains the provisioning workflow.
+- [ADR-0005](adr/0005-reference-server-with-explicit-tool-registration.md) covers explicit registration.
 
-## Quando deviar deste reference
+## Adapting this server
 
-Deviações são esperadas. Documente-as como novos ADRs. Casos típicos:
-
-- Cliente não consegue obter Bearer token: considerar `AUTH_MODE=oauth`.
-- Plataforma exige health probe próprio: adicionar endpoint dedicado (não como tool MCP).
-- Tool genuinamente precisa ser descoberta dinamicamente: ADR com justificativa e plano de mitigação.
-- Política de logs exige integração com agente OpenTelemetry: adicionar exporter no pipeline existente.
-
-## Checklist para um novo servidor MCP baseado neste reference
-
-1. `pyproject.toml`: ajustar nome, descrição, URLs.
-2. `src/app/config.py`: redefinir `ALLOWED_ROLES` para o domínio do projeto.
-3. `scripts/Provision-McpEntra.ps1`: ajustar defaults de display name e grupos.
-4. Substituir tools de aritmética por tools reais. Manter o template (`auth=`, `output_schema`, `ToolAnnotations`).
-5. Revisar `_SENSITIVE_KEYS` em `logging_config.py` se o domínio tem novos nomes de campo sensível.
-6. Adicionar middlewares específicos do projeto em `create_http_app` (rate limit, CSP, etc.).
-7. Atualizar `SECURITY.md` com canais corretos de report.
-8. Adicionar ADRs para qualquer escolha não trivial que divirja deste reference.
+1. Update package metadata, repository URLs, service name, and reporting contacts.
+2. Align `ALLOWED_ROLES`, Entra roles, and group assignments with the new domain.
+3. Review provisioning names, object IDs, callback URIs, and consent requirements.
+4. Replace the arithmetic tools. Retain explicit schemas, accurate annotations, and per-tool authorization.
+5. Update the tool inventory, telemetry label allowlist, sensitive field list, and tests.
+6. Review ingress controls, request limits, timeouts, and storage requirements. Add application-specific middleware in `create_http_app`.
+7. Confirm the [security policy](../SECURITY.md), [operations guide](operations.md), and [observability configuration](observability.md) match the deployment.
+8. Record material changes in a new architecture decision record.
