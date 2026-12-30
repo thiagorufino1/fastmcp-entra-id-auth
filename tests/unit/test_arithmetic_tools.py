@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.tools.divisao import _divisao
-from app.tools.multiplicacao import _multiplicacao
-from app.tools.soma import _soma
-from app.tools.subtracao import _subtracao
+from mcp_entra_id.tools.divisao import _divisao
+from mcp_entra_id.tools.multiplicacao import _multiplicacao
+from mcp_entra_id.tools.soma import _soma
+from mcp_entra_id.tools.subtracao import _subtracao
 
 
 class TestArithmeticTools:

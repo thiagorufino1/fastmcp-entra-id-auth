@@ -5,8 +5,8 @@ import pytest
 from fastmcp.server.auth.providers.jwt import JWTVerifier, RSAKeyPair
 from starlette.testclient import TestClient
 
-from app.config import load_settings
-from app.server import create_http_app
+from mcp_entra_id.config.settings import load_settings
+from mcp_entra_id.server import create_http_app
 
 
 def test_http_protocol(azure_env, monkeypatch):
@@ -93,6 +93,17 @@ def test_http_protocol(azure_env, monkeypatch):
             assert result["structuredContent"]["resultado"] == expected
         invalid = rpc("tools/call", {"name": "divisao", "arguments": {"a": 6, "b": 0}}, 7)
         assert invalid["isError"] is True
+        assert {"tools", "resources", "prompts"} <= init["capabilities"].keys()
+        name = "explain_calculation"
+        assert name in [p["name"] for p in rpc("prompts/list", {}, 8)["prompts"]]
+        message = rpc("prompts/get", {"name": name}, 9)["messages"][0]
+        assert message["role"] == "user"
+        assert "soma" in message["content"]["text"]
+        uri = "reference://arithmetic/operations"
+        assert uri in [r["uri"] for r in rpc("resources/list", {}, 10)["resources"]]
+        content = rpc("resources/read", {"uri": uri}, 11)["contents"][0]
+        assert content["mimeType"] == "text/plain"
+        assert "divisao" in content["text"]
 
 
 def test_oauth_discovery(oauth_env, monkeypatch):
@@ -135,7 +146,7 @@ async def test_oauth_enforces_upstream_identity(oauth_env, monkeypatch):
 
     from fastmcp.server.auth.providers.azure import AzureProvider
 
-    from app.auth.verifier import build_auth_provider
+    from mcp_entra_id.auth.verifier import build_auth_provider
 
     settings = load_settings()
     claims = {

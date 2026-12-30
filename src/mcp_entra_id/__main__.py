@@ -3,7 +3,7 @@ import os
 import uvicorn
 from dotenv import find_dotenv, load_dotenv
 
-from .logging_config import configure_logging
+from .observability.logging_config import configure_logging
 from .server import create_http_app
 
 
@@ -13,9 +13,13 @@ def _load_environment() -> None:
         load_dotenv(dotenv_path, override=False, encoding="utf-8-sig")
 
 
-if __name__ == "__main__":
+def main() -> None:
     _load_environment()
     configure_logging()
     host = os.getenv("MCP_HOST", "127.0.0.1")
     port = int(os.getenv("MCP_PORT", "8000"))
     uvicorn.run(create_http_app(), host=host, port=port, proxy_headers=False, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

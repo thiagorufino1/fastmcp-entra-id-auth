@@ -13,7 +13,7 @@ from opentelemetry import trace
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 try:
-    VERSION = version("fastmcp-auth-entraid")
+    VERSION = version("mcp-entra-id")
 except PackageNotFoundError:
     VERSION = "0.1.0"
 

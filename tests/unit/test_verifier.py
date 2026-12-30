@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 from cryptography.fernet import Fernet
 
-from app.auth.verifier import RoleEnforcedJWTVerifier, build_auth_provider
-from app.config import Settings
+from mcp_entra_id.auth.verifier import RoleEnforcedJWTVerifier, build_auth_provider
+from mcp_entra_id.config.settings import Settings
 
 
 @dataclass
@@ -27,7 +27,7 @@ def make_verifier(monkeypatch):
             return parent_return
 
         monkeypatch.setattr(
-            "app.auth.verifier.AzureJWTVerifier.verify_token",
+            "mcp_entra_id.auth.verifier.AzureJWTVerifier.verify_token",
             _fake_super_verify,
         )
 
@@ -81,7 +81,7 @@ class TestRoleEnforcedJWTVerifier:
             return _FakeAccessToken(claims={"roles": ["mcp-trc-read"]})
 
         monkeypatch.setattr(
-            "app.auth.verifier.AzureJWTVerifier.verify_token",
+            "mcp_entra_id.auth.verifier.AzureJWTVerifier.verify_token",
             _fake_super_verify,
         )
         verifier = RoleEnforcedJWTVerifier(
@@ -101,7 +101,7 @@ class TestBuildAuthProvider:
             def __init__(self, **kwargs):
                 captured.update(kwargs)
 
-        monkeypatch.setattr("app.auth.verifier.AzureProvider", _FakeAzureProvider)
+        monkeypatch.setattr("mcp_entra_id.auth.verifier.AzureProvider", _FakeAzureProvider)
         settings = Settings(
             tenant_id="00000000-0000-0000-0000-000000000001",
             client_id="00000000-0000-0000-0000-000000000002",

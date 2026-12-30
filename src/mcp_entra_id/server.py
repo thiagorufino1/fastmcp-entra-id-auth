@@ -9,9 +9,11 @@ from uvicorn._types import ASGI3Application
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .auth import build_auth_provider
-from .config import load_settings
+from .config.settings import load_settings
 from .middleware import AuditMiddleware, CorrelationMiddleware
 from .middleware.endpoint import PublicEndpoint
+from .prompts import register_prompts
+from .resources import register_resources
 from .tools import register_tools
 
 
@@ -29,6 +31,8 @@ def create_mcp() -> FastMCP:
     )
     mcp.add_middleware(AuditMiddleware())
     register_tools(mcp)
+    register_prompts(mcp)
+    register_resources(mcp)
     return mcp
 
 

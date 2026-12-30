@@ -1,14 +1,14 @@
 from fastmcp.utilities.authorization import AuthCheck, AuthContext
 
-from ..logging_config import get_logger
-from ..telemetry import tool_label
+from ..observability.logging_config import get_logger
+from ..observability.telemetry import tool_label
 from .policy import read_roles
 
 
 def require_roles(*roles: str) -> AuthCheck:
     """Allow access when the Entra token carries any of the specified App Roles.
 
-    FastMCP applies this check to both tools/list and tools/call.
+    FastMCP applies this check to component discovery and access.
     """
     required = set(roles)
 
@@ -16,9 +16,11 @@ def require_roles(*roles: str) -> AuthCheck:
         claims = (ctx.token.claims or {}) if ctx.token else {}
         allowed = bool(read_roles(claims).intersection(required))
         component = getattr(ctx, "component", None)
-        get_logger("app.auth.checks").info(
+        get_logger("mcp_entra_id.auth.checks").info(
             "auth.role.check",
-            tool=tool_label(getattr(component, "name", "")),
+            component=getattr(component, "name", "")
+            if getattr(component, "name", "") in ("arithmetic_operations", "explain_calculation")
+            else tool_label(getattr(component, "name", "")),
             subject=claims.get("sub") or claims.get("oid"),
             tid=claims.get("tid"),
             decision="allow" if allowed else "deny",

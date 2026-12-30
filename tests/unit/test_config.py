@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from app.config import (
+from mcp_entra_id.config.settings import (
     ALLOWED_ROLES,
     DEFAULT_AUTH_MODE,
     DEFAULT_BASE_URL,

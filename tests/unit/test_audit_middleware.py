@@ -7,7 +7,7 @@ import pytest
 import structlog
 from structlog.testing import capture_logs
 
-from app.middleware.audit import AuditMiddleware
+from mcp_entra_id.middleware.audit import AuditMiddleware
 
 
 @dataclass
@@ -42,7 +42,7 @@ def _reset_structlog():
 @pytest.fixture
 def patch_token(monkeypatch):
     def _set(token):
-        monkeypatch.setattr("app.middleware.audit.get_access_token", lambda: token)
+        monkeypatch.setattr("mcp_entra_id.middleware.audit.get_access_token", lambda: token)
 
     return _set
 
