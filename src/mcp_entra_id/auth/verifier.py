@@ -5,13 +5,13 @@ from fastmcp.server.auth.providers.azure import AzureJWTVerifier
 from fastmcp.server.auth.providers.azure import AzureProvider as BaseAzureProvider
 from pydantic import AnyHttpUrl
 
-from ..config import ALLOWED_ROLES, Settings
-from ..logging_config import get_logger
-from ..telemetry import ObservedStore, count, span
-from .oauth_storage import build_oauth_client_storage
+from ..config.settings import ALLOWED_ROLES, Settings
+from ..observability.logging_config import get_logger
+from ..observability.telemetry import ObservedStore, count, span
+from ..storage.oauth import build_oauth_client_storage
 from .policy import delegated_user, read_roles
 
-_logger = get_logger("app.auth.verifier")
+_logger = get_logger("mcp_entra_id.auth.verifier")
 
 
 class AzureProvider(BaseAzureProvider):

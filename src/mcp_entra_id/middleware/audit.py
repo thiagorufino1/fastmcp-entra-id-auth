@@ -9,10 +9,10 @@ from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from opentelemetry import trace
 
-from .. import telemetry
-from ..logging_config import get_logger
+from ..observability import telemetry
+from ..observability.logging_config import get_logger
 
-_logger = get_logger("app.middleware.audit")
+_logger = get_logger("mcp_entra_id.middleware.audit")
 
 
 def _claims_from_token() -> dict[str, Any]:

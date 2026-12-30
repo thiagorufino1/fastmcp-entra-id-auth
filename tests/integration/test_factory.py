@@ -5,7 +5,7 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import RemoteAuthProvider
 from fastmcp.server.auth.providers.azure import AzureProvider
 
-from app.server import create_mcp
+from mcp_entra_id.server import create_mcp
 
 
 class TestCreateMcp:
@@ -37,7 +37,7 @@ class TestCreateMcp:
         assert {t.name for t in tools} == {"soma", "subtracao", "multiplicacao", "divisao"}
 
     def test_audit_middleware_registered(self, azure_env):
-        from app.middleware import AuditMiddleware
+        from mcp_entra_id.middleware import AuditMiddleware
 
         mcp = create_mcp()
         middlewares = getattr(mcp, "_middleware", None) or getattr(mcp, "middleware", [])

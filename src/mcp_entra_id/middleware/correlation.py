@@ -10,10 +10,10 @@ import structlog
 from opentelemetry import trace
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .. import telemetry
-from ..logging_config import get_logger
+from ..observability import telemetry
+from ..observability.logging_config import get_logger
 
-_logger = get_logger("app.middleware.correlation")
+_logger = get_logger("mcp_entra_id.middleware.correlation")
 
 _REQUEST_ID_HEADER = "x-request-id"
 

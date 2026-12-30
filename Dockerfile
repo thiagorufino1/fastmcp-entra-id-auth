@@ -16,16 +16,18 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:${PATH}"
-
-ARG LOCKFILE=requirements.txt
-COPY ${LOCKFILE} ./dependencies.txt
-RUN pip install --require-hashes -r dependencies.txt
-
-COPY pyproject.toml README.md LICENSE ./
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
-RUN pip install --no-deps . && pip check
+ARG PROFILE=base
+RUN case "$PROFILE" in \
+        base) set -- ;; \
+        aws) set -- --extra aws ;; \
+        observability) set -- --extra aws --extra telemetry ;; \
+        *) exit 1 ;; \
+    esac && uv sync --locked --no-dev --no-editable "$@" \
+    && uv pip check --python /opt/venv/bin/python
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 
@@ -58,4 +60,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 
 STOPSIGNAL SIGTERM
 
-CMD ["python", "-m", "app"]
+CMD ["python", "-m", "mcp_entra_id"]

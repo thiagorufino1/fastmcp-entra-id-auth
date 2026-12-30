@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastmcp.tools.base import Tool
 
-from app.tools import divisao, multiplicacao, register_tools, soma, subtracao
+from mcp_entra_id.tools import divisao, multiplicacao, register_tools, soma, subtracao
 
 
 class _FakeMcp:
