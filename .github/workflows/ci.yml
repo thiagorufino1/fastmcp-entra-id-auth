@@ -26,7 +26,7 @@ jobs:
           esac
           uv sync --locked --extra dev "${extras[@]}"
           uv pip check
-          uv run --no-sync python -m pytest -q
+          uv run --no-sync python -m pytest -q ${{ matrix.profile == 'observability' && '--cov' || '' }}
           uv export --locked --no-dev --no-emit-project "${extras[@]}" -o "$RUNNER_TEMP/requirements.txt" > /dev/null
           uv run --no-sync pip-audit --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
       - if: matrix.python == '3.12'
