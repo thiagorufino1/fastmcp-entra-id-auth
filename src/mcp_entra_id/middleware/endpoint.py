@@ -1,7 +1,7 @@
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
-from starlette.responses import PlainTextResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp
 
 
@@ -18,6 +18,10 @@ class PublicEndpoint:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
+            # Probes reach the container by IP, without TLS or a token. Nothing else is exempt.
+            if scope["path"] == "/health" and scope["method"] in {"GET", "HEAD"}:
+                await JSONResponse({"status": "ok"})(scope, receive, send)
+                return
             headers = Headers(scope=scope)
             hosts = headers.getlist("host")
             origins = headers.getlist("origin")

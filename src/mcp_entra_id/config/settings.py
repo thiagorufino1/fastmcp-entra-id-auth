@@ -4,6 +4,7 @@ from functools import lru_cache
 from ipaddress import ip_network
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from platformdirs import user_data_dir
 
@@ -11,7 +12,6 @@ DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_AUTH_MODE = "oauth"
 DEFAULT_OAUTH_BACKEND = "memory"
 DEFAULT_OAUTH_STORAGE_DIR = str(Path(user_data_dir("fastmcp-auth-entraid")) / "oauth")
-ALLOWED_ROLES = frozenset({"mcp-trc-read", "mcp-trc-admin"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +51,17 @@ def _env_bool(name: str, default: bool = False) -> bool:
     raise ValueError(f"{name} must be a boolean value")
 
 
+def _guid(name: str, value: str) -> str:
+    """Entra puts GUIDs in `tid`, `iss` and `aud`; domain names would reject every token."""
+    try:
+        canonical = str(UUID(value))
+    except ValueError:
+        canonical = ""
+    if canonical != value.lower():
+        raise ValueError(f"{name} must be a GUID")
+    return canonical
+
+
 @lru_cache(maxsize=1)
 def load_settings() -> Settings:
     auth_mode = os.getenv("AUTH_MODE", DEFAULT_AUTH_MODE).strip().lower()
@@ -88,11 +99,10 @@ def load_settings() -> Settings:
             raise ValueError("Set exact MCP_OAUTH_REDIRECT_URIS for public OAuth")
 
     tenant = _env("AZURE_TENANT_ID")
-    if tenant.lower() in {"common", "organizations", "consumers"} or "/" in tenant:
-        raise ValueError("AZURE_TENANT_ID must identify a single tenant")
+    client_id = _env("AZURE_CLIENT_ID")
     return Settings(
-        tenant_id=tenant.lower(),
-        client_id=_env("AZURE_CLIENT_ID"),
+        tenant_id=_guid("AZURE_TENANT_ID", tenant),
+        client_id=_guid("AZURE_CLIENT_ID", client_id),
         client_secret=os.getenv("AZURE_CLIENT_SECRET", "").strip(),
         base_url=base_url,
         auth_mode=auth_mode,

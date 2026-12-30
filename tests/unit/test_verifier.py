@@ -109,7 +109,7 @@ class TestBuildAuthProvider:
             base_url="http://localhost:8000",
             auth_mode="oauth",
             oauth_storage_backend="file",
-            oauth_jwt_signing_key="signing-key",
+            oauth_jwt_signing_key="signing-key-with-at-least-32-characters",
             oauth_storage_dir=str(tmp_path),
             oauth_storage_encryption_key=Fernet.generate_key().decode(),
         )
@@ -117,7 +117,7 @@ class TestBuildAuthProvider:
         provider = build_auth_provider(settings)
 
         assert provider is not None
-        assert captured["jwt_signing_key"] == "signing-key"
+        assert captured["jwt_signing_key"] == "signing-key-with-at-least-32-characters"
         assert "client_storage" in captured
         assert captured["client_storage"] is not None
 
@@ -143,7 +143,7 @@ class TestBuildAuthProvider:
             base_url="http://localhost:8000",
             auth_mode="oauth",
             oauth_storage_backend="file",
-            oauth_jwt_signing_key="signing-key",
+            oauth_jwt_signing_key="signing-key-with-at-least-32-characters",
         )
 
         with pytest.raises(ValueError, match="MCP_OAUTH_STORAGE_ENCRYPTION_KEY"):

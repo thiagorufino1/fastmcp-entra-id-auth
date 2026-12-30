@@ -24,7 +24,7 @@ def build_oauth_client_storage(
     region: str = "",
 ) -> AsyncKeyValue:
     if backend == "memory":
-        return MemoryStore()
+        return MemoryStore(max_entries_per_collection=10_000)
     fernet = Fernet(encryption_key)
     if backend == "dynamodb":
         from key_value.aio.stores.dynamodb import DynamoDBStore  # noqa: PLC0415 - optional AWS extra

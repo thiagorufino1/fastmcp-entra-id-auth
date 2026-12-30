@@ -1,5 +1,7 @@
 """Entra delegated access. Entra assigns roles through security groups."""
 
+ALLOWED_ROLES = frozenset({"mcp-trc-read", "mcp-trc-admin"})
+
 
 def read_roles(claims: dict) -> set[str]:
     roles = claims.get("roles")

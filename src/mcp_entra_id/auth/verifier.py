@@ -5,13 +5,18 @@ from fastmcp.server.auth.providers.azure import AzureJWTVerifier
 from fastmcp.server.auth.providers.azure import AzureProvider as BaseAzureProvider
 from pydantic import AnyHttpUrl
 
-from ..config.settings import ALLOWED_ROLES, Settings
+from ..config.settings import Settings
 from ..observability.logging_config import get_logger
 from ..observability.telemetry import ObservedStore, count, span
 from ..storage.oauth import build_oauth_client_storage
-from .policy import delegated_user, read_roles
+from .policy import ALLOWED_ROLES, delegated_user, read_roles
 
 _logger = get_logger("mcp_entra_id.auth.verifier")
+
+# Used when no explicit allowlist is set, which settings only permit on a loopback base URL.
+_LOOPBACK_REDIRECTS = ("http://localhost:*", "http://127.0.0.1:*")
+_CLIENT_REGISTRATION_TTL_SECONDS = 30 * 24 * 3600
+_MIN_SIGNING_KEY_LENGTH = 32
 
 
 class AzureProvider(BaseAzureProvider):
@@ -102,6 +107,10 @@ def build_auth_provider(
             raise ValueError("AUTH_MODE=oauth requires AZURE_CLIENT_SECRET")
         if not settings.oauth_jwt_signing_key:
             raise ValueError("AUTH_MODE=oauth requires FASTMCP_JWT_SIGNING_KEY")
+        if len(settings.oauth_jwt_signing_key) < _MIN_SIGNING_KEY_LENGTH:
+            raise ValueError(
+                f"FASTMCP_JWT_SIGNING_KEY needs at least {_MIN_SIGNING_KEY_LENGTH} characters"
+            )
         if settings.oauth_jwt_signing_key == settings.oauth_storage_encryption_key:
             raise ValueError("Use independent signing and storage keys")
         if settings.oauth_storage_backend != "memory" and not settings.oauth_storage_encryption_key:
@@ -114,7 +123,8 @@ def build_auth_provider(
             required_scopes=["access_as_user"],
             additional_authorize_scopes=["openid", "profile", "email"],
             jwt_signing_key=settings.oauth_jwt_signing_key,
-            allowed_client_redirect_uris=list(settings.redirect_uris) or None,
+            allowed_client_redirect_uris=list(settings.redirect_uris or _LOOPBACK_REDIRECTS),
+            client_registration_ttl_seconds=_CLIENT_REGISTRATION_TTL_SECONDS,
             client_storage=ObservedStore(
                 build_oauth_client_storage(
                     resources=resources,

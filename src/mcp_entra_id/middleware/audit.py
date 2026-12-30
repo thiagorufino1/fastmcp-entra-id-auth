@@ -64,7 +64,7 @@ def _client_metadata(context):
 
 
 class AuditMiddleware(Middleware):
-    """Emit structured audit events for tool invocations and client lifecycle.
+    """Emit structured audit events for tool, resource, prompt and client activity.
 
     Never logs tool arguments or return values to avoid PII leakage.
     """
@@ -97,6 +97,30 @@ class AuditMiddleware(Middleware):
             )
             return result
 
+    async def on_read_resource(self, context: MiddlewareContext, call_next: CallNext) -> Any:
+        uri = str(getattr(context.message, "uri", ""))[:256]
+        return await self._access("mcp.resource.read", {"resource": uri}, context, call_next)
+
+    async def on_get_prompt(self, context: MiddlewareContext, call_next: CallNext) -> Any:
+        name = str(getattr(context.message, "name", ""))[:96]
+        return await self._access("mcp.prompt.get", {"prompt": name}, context, call_next)
+
+    async def _access(self, event, target, context, call_next):
+        log = _logger.bind(
+            **target,
+            **_client_metadata(context),
+            roles=_roles_from_token(),
+            client_session=_client_session_from_context(context),
+            **_audited_identity(),
+        )
+        try:
+            result = await call_next(context)
+        except Exception as exc:
+            log.warning(f"{event}.error", error_type=type(exc).__name__)
+            raise
+        log.info(f"{event}.success")
+        return result
+
     async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
         name = telemetry.tool_label(getattr(context.message, "name", ""))
         attrs = {"tool": name, "mcp.method.name": "tools/call"}
@@ -111,7 +135,7 @@ class AuditMiddleware(Middleware):
         start = time.perf_counter()
 
         log = _logger.bind(
-            tool=tool_name,
+            tool=str(tool_name)[:96],
             **{"mcp.method.name": "tools/call"},
             **_client_metadata(context),
             roles=roles,

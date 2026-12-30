@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from mcp_entra_id.tools.divisao import _divisao
 from mcp_entra_id.tools.multiplicacao import _multiplicacao
@@ -22,5 +23,5 @@ class TestArithmeticTools:
         assert _divisao(8, 2) == {"a": 8, "b": 2, "resultado": 4.0}
 
     def test_divisao_by_zero_raises(self):
-        with pytest.raises(ValueError, match="divisor must be different from zero"):
+        with pytest.raises(ToolError, match="divisor must be different from zero"):
             _divisao(8, 0)

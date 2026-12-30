@@ -18,7 +18,15 @@ def main() -> None:
     configure_logging()
     host = os.getenv("MCP_HOST", "127.0.0.1")
     port = int(os.getenv("MCP_PORT", "8000"))
-    uvicorn.run(create_http_app(), host=host, port=port, proxy_headers=False, access_log=False)
+    uvicorn.run(
+        create_http_app(),
+        host=host,
+        port=port,
+        proxy_headers=False,
+        access_log=False,
+        lifespan="on",  # "auto" keeps serving after a failed startup
+        log_config=None,  # keep the JSON handler installed by configure_logging
+    )
 
 
 if __name__ == "__main__":
