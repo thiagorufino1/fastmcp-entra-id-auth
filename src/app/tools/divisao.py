@@ -18,10 +18,10 @@ divisao: Tool = Tool.from_function(
     description="Divide the first number by the second and return the operands plus the result.",
     annotations=ToolAnnotations(
         title="Divisão",
-        readOnlyHint=True,
-        destructiveHint=False,
-        idempotentHint=True,
-        openWorldHint=False,
+        read_only_hint=True,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
     ),
     output_schema={
         "type": "object",

@@ -25,13 +25,26 @@ classifiers = [
     "Topic :: System :: Systems Administration :: Authentication/Directory",
 ]
 dependencies = [
-    "fastmcp==3.2.4",
+    "fastmcp[azure]==4.2.12",
+    "cryptography>=51.0.1",
+    "platformdirs>=4",
+    "opentelemetry-api>=1.46.2,<2",
+    "pydantic>=2",
+    "starlette>=1.11.2",
+    "uvicorn>=0.42",
+    "py-key-value-aio[filetree,memory,wrappers-encryption]==0.5.0",
     "python-dotenv>=1.2",
     "structlog>=24.4",
 ]
 
 [project.optional-dependencies]
+telemetry = [
+    "opentelemetry-sdk>=1.46.2,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.2,<2",
+]
+aws = ["py-key-value-aio[dynamodb]==0.5.0"]
 tests = [
+    "httpx2>=2.5",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
 ]
@@ -47,14 +60,14 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/thiagorufino/fastmcp-auth-entraid"
-Issues = "https://github.com/thiagorufino/fastmcp-auth-entraid/issues"
+Repository = "https://github.com/thiagorufino1/fastmcp-entra-id-auth"
+Issues = "https://github.com/thiagorufino1/fastmcp-entra-id-auth/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/app"]
 
 [tool.pip-tools]
-generate-hashes = false
+generate-hashes = true
 strip-extras = true
 
 [tool.ruff]
@@ -129,6 +142,7 @@ check_untyped_defs = false
 minversion = "8.0"
 testpaths = ["tests"]
 pythonpath = ["src"]
+asyncio_default_fixture_loop_scope = "function"
 asyncio_mode = "auto"
 addopts = [
     "-ra",
