@@ -1,18 +1,32 @@
 from collections.abc import Sequence
+from contextlib import AsyncExitStack, asynccontextmanager
+from typing import cast
 
 from fastmcp import FastMCP
 from starlette.middleware import Middleware
 from starlette.types import ASGIApp
+from uvicorn._types import ASGI3Application
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .auth import build_auth_provider
 from .config import load_settings
 from .middleware import AuditMiddleware, CorrelationMiddleware
+from .middleware.endpoint import PublicEndpoint
 from .tools import register_tools
 
 
 def create_mcp() -> FastMCP:
     settings = load_settings()
-    mcp = FastMCP("mcp-lab", auth=build_auth_provider(settings))
+    resources = AsyncExitStack()
+
+    @asynccontextmanager
+    async def lifespan(_server):
+        async with resources:
+            yield {}
+
+    mcp = FastMCP(
+        "mcp-lab", auth=build_auth_provider(settings, resources=resources), lifespan=lifespan
+    )
     mcp.add_middleware(AuditMiddleware())
     register_tools(mcp)
     return mcp
@@ -28,8 +42,16 @@ def create_http_app(extra_middleware: Sequence[Middleware] | None = None) -> ASG
     settings = load_settings()
     mcp = create_mcp()
     middleware: list[Middleware] = [
-        Middleware(CorrelationMiddleware, trust_proxy_headers=settings.trust_proxy_headers)
+        Middleware(PublicEndpoint, base_url=settings.base_url),
     ]
     if extra_middleware:
         middleware.extend(extra_middleware)
-    return mcp.http_app(middleware=middleware)
+    app = CorrelationMiddleware(mcp.http_app(middleware=middleware), auth_mode=settings.auth_mode)
+    if settings.trust_proxy_headers:
+        return cast(
+            ASGIApp,
+            ProxyHeadersMiddleware(
+                cast(ASGI3Application, app), trusted_hosts=list(settings.trusted_proxies)
+            ),
+        )
+    return app

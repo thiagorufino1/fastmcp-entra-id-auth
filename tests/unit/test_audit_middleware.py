@@ -79,10 +79,11 @@ class TestAuditMiddleware:
         success = next(e for e in events if e["event"] == "mcp.tool.call.success")
         assert success["tool"] == "soma"
         assert success["subject"] == "user-1"
-        assert success["upn"] == "user1@example.com"
+        assert "upn" not in success
         assert success["oid"] == "oid-1"
         assert success["tid"] == "tid-1"
-        assert success["client_session"] == "session-1"
+        assert len(success["client_session"]) == 24
+        assert "session-1" not in str(events)
         assert success["roles"] == ["mcp-trc-read"]
         assert "duration_ms" in success
 
@@ -114,10 +115,11 @@ class TestAuditMiddleware:
         assert error["tool"] == "health_check"
         assert error["error_type"] == "RuntimeError"
         assert error["subject"] == "user-2"
-        assert error["upn"] == "user2@example.com"
+        assert "upn" not in error
         assert error["oid"] == "oid-2"
         assert error["tid"] == "tid-2"
-        assert error["client_session"] == "session-2"
+        assert len(error["client_session"]) == 24
+        assert "session-2" not in str(events)
 
     async def test_handles_missing_token_gracefully(self, _reset_structlog, patch_token):
         patch_token(None)
@@ -135,10 +137,11 @@ class TestAuditMiddleware:
 
         success = next(e for e in events if e["event"] == "mcp.tool.call.success")
         assert success["subject"] is None
-        assert success["upn"] is None
+        assert "upn" not in success
         assert success["oid"] is None
         assert success["tid"] is None
-        assert success["client_session"] == "session-3"
+        assert len(success["client_session"]) == 24
+        assert "session-3" not in str(events)
         assert success["roles"] == []
 
     async def test_prefers_oid_when_sub_missing(self, _reset_structlog, patch_token):
@@ -157,10 +160,11 @@ class TestAuditMiddleware:
 
         success = next(e for e in events if e["event"] == "mcp.tool.call.success")
         assert success["subject"] == "object-id-9"
-        assert success["upn"] is None
+        assert "upn" not in success
         assert success["oid"] == "object-id-9"
         assert success["tid"] is None
-        assert success["client_session"] == "session-4"
+        assert len(success["client_session"]) == 24
+        assert "session-4" not in str(events)
 
     async def test_on_initialize_emits_connected_event(self, _reset_structlog, patch_token):
         patch_token(
@@ -186,10 +190,11 @@ class TestAuditMiddleware:
         assert result == "initialized"
         connected = next(e for e in events if e["event"] == "mcp.client.connected")
         assert connected["subject"] == "user-3"
-        assert connected["upn"] == "user3@example.com"
+        assert "upn" not in connected
         assert connected["oid"] == "oid-3"
         assert connected["tid"] == "tid-3"
-        assert connected["client_session"] == "session-5"
+        assert len(connected["client_session"]) == 24
+        assert "session-5" not in str(events)
         assert connected["roles"] == ["mcp-trc-read"]
 
     async def test_does_not_log_tool_arguments_or_return_value(self, _reset_structlog, patch_token):

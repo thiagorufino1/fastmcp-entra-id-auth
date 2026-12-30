@@ -174,7 +174,7 @@ class TestCorrelationMiddleware:
 
         assert captured[0] == "192.0.2.10"
 
-    async def test_extracts_client_ip_from_forwarded_for_when_trusted(self):
+    async def test_ignores_unverified_forwarded_chain(self):
         captured: list = []
         scope = self._make_scope(
             headers=[(b"x-forwarded-for", b"10.0.0.1, 172.16.0.1")],
@@ -187,10 +187,10 @@ class TestCorrelationMiddleware:
             await send({"type": "http.response.start", "status": 200, "headers": []})
             await send({"type": "http.response.body", "body": b""})
 
-        mw = CorrelationMiddleware(app, trust_proxy_headers=True)
+        mw = CorrelationMiddleware(app)
         await mw(scope, None, send)
 
-        assert captured[0] == "10.0.0.1"
+        assert captured[0] == "192.0.2.10"
 
     async def test_non_http_scope_passes_through(self):
         called: list[bool] = []
