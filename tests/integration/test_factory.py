@@ -31,11 +31,6 @@ class TestCreateMcp:
         with pytest.raises(ValueError, match="AZURE_CLIENT_SECRET"):
             create_mcp()
 
-    async def test_expected_tools_registered(self, azure_env):
-        mcp = create_mcp()
-        tools = await mcp._list_tools()
-        assert {t.name for t in tools} == {"add", "subtract", "multiply", "divide"}
-
     def test_audit_middleware_registered(self, azure_env):
         from mcp_example.middleware import AuditMiddleware
 

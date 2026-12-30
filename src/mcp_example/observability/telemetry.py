@@ -18,11 +18,16 @@ except PackageNotFoundError:
     VERSION = "0.1.0"
 
 current: ContextVar[Any] = ContextVar("mcp_telemetry", default=None)
-_TOOLS = frozenset({"add", "subtract", "multiply", "divide"})
+_tools: set[str] = set()
+
+
+def allow_tool_label(name: str) -> None:
+    _tools.add(name)
 
 
 def tool_label(name: str) -> str:
-    return name if name in _TOOLS else "unknown"
+    """Keep metric labels bounded: clients can call any made-up tool name."""
+    return name if name in _tools else "unknown"
 
 
 def configure():
