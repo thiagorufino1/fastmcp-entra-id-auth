@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "fastmcp-auth-entraid"
+name = "mcp-example"
 version = "0.1.0"
 description = "FastMCP server with Microsoft Entra ID authentication and App Role-based access control"
 readme = "README.md"
@@ -29,46 +29,43 @@ dependencies = [
     "cryptography>=51.0.1",
     "platformdirs>=4",
     "opentelemetry-api>=1.46.2,<2",
+    "opentelemetry-sdk>=1.46.2,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.2,<2",
     "pydantic>=2",
     "starlette>=1.11.2",
     "uvicorn>=0.42",
-    "py-key-value-aio[filetree,memory,wrappers-encryption]==0.5.0",
+    "typing_extensions>=4.12",
+    "py-key-value-aio[dynamodb,filetree,memory,wrappers-encryption]==0.5.0",
     "python-dotenv>=1.2",
     "structlog>=24.4",
 ]
 
 [project.optional-dependencies]
-telemetry = [
-    "opentelemetry-sdk>=1.46.2,<2",
-    "opentelemetry-exporter-otlp-proto-http>=1.46.2,<2",
-]
-aws = ["py-key-value-aio[dynamodb]==0.5.0"]
 tests = [
     "httpx2>=2.5",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "pytest-cov>=6",
+    "coverage>=7.10",
 ]
 lint = [
     "ruff>=0.8",
     "mypy>=1.13",
-    "pre-commit>=4.0",
     "pip-audit>=2.7",
 ]
 dev = [
-    "fastmcp-auth-entraid[tests,lint]",
-    "pip-tools>=7.4",
+    "mcp-example[tests,lint]",
 ]
+
+[project.scripts]
+mcp-example = "mcp_example.__main__:main"
 
 [project.urls]
 Repository = "https://github.com/thiagorufino1/fastmcp-entra-id-auth"
 Issues = "https://github.com/thiagorufino1/fastmcp-entra-id-auth/issues"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/app"]
-
-[tool.pip-tools]
-generate-hashes = true
-strip-extras = true
+packages = ["src/mcp_example"]
 
 [tool.ruff]
 line-length = 100
@@ -154,3 +151,13 @@ filterwarnings = [
     "ignore::DeprecationWarning:pydantic.*",
     "ignore::DeprecationWarning:mcp.*",
 ]
+
+[tool.coverage.run]
+source = ["mcp_example"]
+branch = true
+# Several tests start the server in a child process; measure those too.
+patch = ["subprocess"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
