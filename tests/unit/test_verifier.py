@@ -19,6 +19,11 @@ class _FakeAccessToken:
 def make_verifier(monkeypatch):
     def _factory(parent_return: _FakeAccessToken | None):
         async def _fake_super_verify(self, token: str):
+            if parent_return:
+                parent_return.claims.update(
+                    tid="00000000-0000-0000-0000-000000000001",
+                    scp="access_as_user",
+                )
             return parent_return
 
         monkeypatch.setattr(
@@ -103,6 +108,7 @@ class TestBuildAuthProvider:
             client_secret="test-secret",
             base_url="http://localhost:8000",
             auth_mode="oauth",
+            oauth_storage_backend="file",
             oauth_jwt_signing_key="signing-key",
             oauth_storage_dir=str(tmp_path),
             oauth_storage_encryption_key=Fernet.generate_key().decode(),
@@ -122,6 +128,7 @@ class TestBuildAuthProvider:
             client_secret="test-secret",
             base_url="http://localhost:8000",
             auth_mode="oauth",
+            oauth_storage_backend="file",
             oauth_storage_encryption_key=Fernet.generate_key().decode(),
         )
 
@@ -135,6 +142,7 @@ class TestBuildAuthProvider:
             client_secret="test-secret",
             base_url="http://localhost:8000",
             auth_mode="oauth",
+            oauth_storage_backend="file",
             oauth_jwt_signing_key="signing-key",
         )
 

@@ -27,7 +27,7 @@ def azure_env(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 
 
 @pytest.fixture
-def oauth_env(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+def oauth_env(tmp_path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     env = {
         "AZURE_TENANT_ID": "00000000-0000-0000-0000-000000000001",
         "AZURE_CLIENT_ID": "00000000-0000-0000-0000-000000000002",
@@ -35,7 +35,7 @@ def oauth_env(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         "MCP_BASE_URL": "http://localhost:8000",
         "AUTH_MODE": "oauth",
         "FASTMCP_JWT_SIGNING_KEY": "0123456789abcdef0123456789abcdef",
-        "MCP_OAUTH_STORAGE_DIR": "C:/tmp/fastmcp-oauth",
+        "MCP_OAUTH_STORAGE_DIR": str(tmp_path / "oauth"),
         "MCP_OAUTH_STORAGE_ENCRYPTION_KEY": "removed-test-key",
     }
     for key, value in env.items():

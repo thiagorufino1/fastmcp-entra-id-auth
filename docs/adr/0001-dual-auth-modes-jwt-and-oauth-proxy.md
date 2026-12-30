@@ -23,7 +23,7 @@ for case 2. They cannot coexist within a single server instance.
 ## Decision
 
 Expose both modes behind a single `AUTH_MODE` environment variable
-(`jwt` | `oauth`, default `jwt`). The factory `create_mcp()` selects the
+(`jwt` | `oauth`, default `oauth`). The factory `create_mcp()` selects the
 appropriate provider via `build_auth_provider(settings)`. Authorization
 (App Roles, per-tool `auth=` checks) is identical between modes.
 

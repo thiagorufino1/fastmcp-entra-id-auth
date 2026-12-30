@@ -1,5 +1,9 @@
 from fastmcp.utilities.authorization import AuthCheck, AuthContext
 
+from ..logging_config import get_logger
+from ..telemetry import tool_label
+from .policy import read_roles
+
 
 def require_roles(*roles: str) -> AuthCheck:
     """AuthCheck que valida App Roles do Entra ID (claim 'roles').
@@ -10,9 +14,21 @@ def require_roles(*roles: str) -> AuthCheck:
     required = set(roles)
 
     def check(ctx: AuthContext) -> bool:
-        if ctx.token is None:
-            return False
-        token_roles = set(ctx.token.claims.get("roles", []))
-        return bool(token_roles.intersection(required))
+        claims = (ctx.token.claims or {}) if ctx.token else {}
+        allowed = bool(read_roles(claims).intersection(required))
+        component = getattr(ctx, "component", None)
+        get_logger("app.auth.checks").info(
+            "auth.role.check",
+            tool=tool_label(getattr(component, "name", "")),
+            subject=claims.get("sub") or claims.get("oid"),
+            tid=claims.get("tid"),
+            decision="allow" if allowed else "deny",
+            reason="role_matched"
+            if allowed
+            else "missing_role"
+            if ctx.token
+            else "unauthenticated",
+        )
+        return allowed
 
     return check

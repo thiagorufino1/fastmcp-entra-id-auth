@@ -102,8 +102,7 @@ class TestLoadSettings:
         assert settings.oauth_jwt_signing_key == oauth_env["FASTMCP_JWT_SIGNING_KEY"]
         assert settings.oauth_storage_dir == oauth_env["MCP_OAUTH_STORAGE_DIR"]
         assert (
-            settings.oauth_storage_encryption_key
-            == oauth_env["MCP_OAUTH_STORAGE_ENCRYPTION_KEY"]
+            settings.oauth_storage_encryption_key == oauth_env["MCP_OAUTH_STORAGE_ENCRYPTION_KEY"]
         )
 
     def test_default_base_url(self, monkeypatch):
@@ -118,3 +117,18 @@ class TestLoadSettings:
 
     def test_lru_cache_returns_same_instance(self, azure_env):
         assert load_settings() is load_settings()
+
+
+def test_oauth_memory_defaults(oauth_env, monkeypatch):
+    for name in ("AUTH_MODE", "MCP_OAUTH_STORAGE_BACKEND", "MCP_OAUTH_STORAGE_ENCRYPTION_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    settings = load_settings()
+    assert settings.auth_mode == "oauth"
+    assert settings.oauth_storage_backend == "memory"
+
+
+def test_aws_requires_explicit_table(oauth_env, monkeypatch):
+    monkeypatch.setenv("MCP_OAUTH_STORAGE_BACKEND", "dynamodb")
+    monkeypatch.delenv("MCP_OAUTH_DYNAMODB_TABLE", raising=False)
+    with pytest.raises(ValueError, match="MCP_OAUTH_DYNAMODB_TABLE"):
+        load_settings()
