@@ -15,7 +15,7 @@ def require_roles(*roles: str) -> AuthCheck:
         claims = (ctx.token.claims or {}) if ctx.token else {}
         allowed = bool(read_roles(claims).intersection(required))
         component = getattr(ctx, "component", None)
-        get_logger("mcp_entra_id.auth.checks").info(
+        get_logger("mcp_example.auth.checks").info(
             "auth.role.check",
             component=getattr(component, "name", "unknown"),
             subject=claims.get("sub") or claims.get("oid"),

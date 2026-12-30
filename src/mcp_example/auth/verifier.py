@@ -11,7 +11,7 @@ from ..observability.telemetry import ObservedStore, count, span
 from ..storage.oauth import build_oauth_client_storage
 from .policy import ALLOWED_ROLES, delegated_user, read_roles
 
-_logger = get_logger("mcp_entra_id.auth.verifier")
+_logger = get_logger("mcp_example.auth.verifier")
 
 # Used when no explicit allowlist is set, which settings only permit on a loopback base URL.
 _LOOPBACK_REDIRECTS = ("http://localhost:*", "http://127.0.0.1:*")

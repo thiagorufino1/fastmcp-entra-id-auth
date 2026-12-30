@@ -60,4 +60,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 
 STOPSIGNAL SIGTERM
 
-CMD ["python", "-m", "mcp_entra_id"]
+CMD ["python", "-m", "mcp_example"]

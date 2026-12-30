@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "mcp-entra-id"
+name = "mcp-example"
 version = "0.1.0"
 description = "FastMCP server with Microsoft Entra ID authentication and App Role-based access control"
 readme = "README.md"
@@ -54,18 +54,18 @@ lint = [
     "pip-audit>=2.7",
 ]
 dev = [
-    "mcp-entra-id[tests,lint]",
+    "mcp-example[tests,lint]",
 ]
 
 [project.scripts]
-mcp-entra-id = "mcp_entra_id.__main__:main"
+mcp-example = "mcp_example.__main__:main"
 
 [project.urls]
 Repository = "https://github.com/thiagorufino1/fastmcp-entra-id-auth"
 Issues = "https://github.com/thiagorufino1/fastmcp-entra-id-auth/issues"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mcp_entra_id"]
+packages = ["src/mcp_example"]
 
 [tool.ruff]
 line-length = 100

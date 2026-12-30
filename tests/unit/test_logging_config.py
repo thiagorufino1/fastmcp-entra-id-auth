@@ -6,7 +6,7 @@ import logging
 import pytest
 import structlog
 
-from mcp_entra_id.observability import logging_config
+from mcp_example.observability import logging_config
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +43,7 @@ class TestConfigureLogging:
 
     def test_emits_json(self, capsys):
         logging_config.configure_logging(force=True)
-        logger = structlog.get_logger("mcp_entra_id.test")
+        logger = structlog.get_logger("mcp_example.test")
         logger.info("event.fired", key="value", number=42)
         captured = capsys.readouterr()
         line = captured.out.strip().splitlines()[-1]
@@ -56,7 +56,7 @@ class TestConfigureLogging:
 
     def test_redacts_sensitive_fields(self, capsys):
         logging_config.configure_logging(force=True)
-        logger = structlog.get_logger("mcp_entra_id.test")
+        logger = structlog.get_logger("mcp_example.test")
         logger.info(
             "event.fired",
             password="secret-value",

@@ -9,7 +9,7 @@ from threading import Thread
 
 import pytest
 
-from mcp_entra_id.observability.telemetry import configure
+from mcp_example.observability.telemetry import configure
 
 
 def test_unsafe_endpoint_rejected(monkeypatch):
@@ -55,7 +55,7 @@ def test_otlp_round_trip():
                 [
                     sys.executable,
                     "-c",
-                    "from mcp_entra_id.observability.logging_config import configure_logging; "
+                    "from mcp_example.observability.logging_config import configure_logging; "
                     "configure_logging(); "
                     "from tests.integration.test_transport import test_http_protocol; "
                     "from pytest import MonkeyPatch; test_http_protocol({},MonkeyPatch())",
@@ -130,7 +130,7 @@ async def test_downstream_and_storage_do_not_record_payloads():
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    from mcp_entra_id.observability.telemetry import ObservedStore, current, downstream, span
+    from mcp_example.observability.telemetry import ObservedStore, current, downstream, span
 
     provider = TracerProvider(shutdown_on_exit=False)
     sink = InMemorySpanExporter()
