@@ -13,18 +13,24 @@ from ..observability.logging_config import get_logger
 # (RFC 7591, section 3). The counters are per process: the server runs one instance.
 _MAX_REGISTRATION_BYTES = 16 * 1024
 _WINDOW_SECONDS = 60
-_MAX_PER_ADDRESS = 10
-_MAX_IN_TOTAL = 60
 
 _logger = get_logger("mcp_example.middleware.endpoint")
 
 
 class RegistrationLimit:
-    def __init__(self, app: ASGIApp, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        app: ASGIApp,
+        per_address: int = 10,
+        total: int = 60,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self.app = app
+        self.per_address = per_address
+        self.total = total
         self.clock = clock
         self.window_start = clock()
-        # Never holds more than _MAX_IN_TOTAL addresses.
+        # Never holds more than `total` addresses.
         self.accepted: Counter[str] = Counter()
 
     def _allow(self, address: str) -> bool:
@@ -32,7 +38,7 @@ class RegistrationLimit:
         if now - self.window_start >= _WINDOW_SECONDS:
             self.window_start = now
             self.accepted.clear()
-        if self.accepted[address] >= _MAX_PER_ADDRESS or self.accepted.total() >= _MAX_IN_TOTAL:
+        if self.accepted[address] >= self.per_address or self.accepted.total() >= self.total:
             return False
         self.accepted[address] += 1
         return True

@@ -2,7 +2,9 @@ import pytest
 from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
 
+from mcp_example.config.settings import load_settings
 from mcp_example.middleware.endpoint import RegistrationLimit
+from mcp_example.server import create_http_app
 
 
 async def _accept(scope, receive, send):
@@ -60,3 +62,29 @@ def test_other_requests_are_not_counted(register, clock):
     for _ in range(20):
         assert client.post("/mcp").status_code == 201
         assert client.options("/register").status_code == 201
+
+
+def test_limits_are_configurable(clock):
+    app = RegistrationLimit(_accept, per_address=1, total=2, clock=clock)
+
+    def post(ip):
+        return TestClient(app, client=(ip, 5000)).post("/register").status_code
+
+    assert [post("10.0.0.1"), post("10.0.0.1")] == [201, 429]
+    assert [post("10.0.0.2"), post("10.0.0.3")] == [201, 429]
+
+
+def test_limits_come_from_the_environment(oauth_env, monkeypatch):
+    monkeypatch.setenv("MCP_REGISTER_LIMIT_PER_IP", "1")
+    body = {"redirect_uris": ["http://localhost:1234/callback"]}
+    with TestClient(create_http_app(), base_url=load_settings().base_url) as client:
+        assert client.post("/register", json=body).status_code == 201
+        assert client.post("/register", json=body).status_code == 429
+
+
+@pytest.mark.parametrize("name", ["MCP_REGISTER_LIMIT_PER_IP", "MCP_REGISTER_LIMIT_TOTAL"])
+@pytest.mark.parametrize("value", ["0", "-1", "ten"])
+def test_invalid_limit_stops_the_server(oauth_env, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=name):
+        load_settings()

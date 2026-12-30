@@ -50,7 +50,11 @@ def create_http_app(extra_middleware: Sequence[Middleware] | None = None) -> ASG
     mcp = create_mcp()
     middleware: list[Middleware] = [
         Middleware(PublicEndpoint, base_url=settings.base_url),
-        Middleware(RegistrationLimit),
+        Middleware(
+            RegistrationLimit,
+            per_address=settings.register_limit_per_ip,
+            total=settings.register_limit_total,
+        ),
     ]
     if extra_middleware:
         middleware.extend(extra_middleware)

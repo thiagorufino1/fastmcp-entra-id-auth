@@ -288,6 +288,8 @@ All settings are environment variables. [.env.example](.env.example) describes e
 | `AZURE_CLIENT_SECRET` | Required for `oauth` |
 | `FASTMCP_JWT_SIGNING_KEY` | Required for `oauth`. At least 32 characters |
 | `MCP_OAUTH_REDIRECT_URIS` | Comma-separated client callbacks. Required for a published `oauth` server |
+| `MCP_REGISTER_LIMIT_PER_IP` | `10` client registrations per minute per address |
+| `MCP_REGISTER_LIMIT_TOTAL` | `60` client registrations per minute in total |
 
 ### OAuth state storage
 
@@ -414,7 +416,7 @@ The image runs as a non-root user (UID 10001). Use `GET /health` for liveness an
 2. Register `<MCP_BASE_URL>/auth/callback` in Entra.
 3. List the client callbacks in `MCP_OAUTH_REDIRECT_URIS`.
 4. Inject secrets from a secret manager.
-5. Limit the request rate in your gateway. The server only limits `/register`, which needs no sign-in: 16 KiB per registration, and 10 per minute per address (60 in total) on each instance. This slows abuse but does not stop it: the `memory` store keeps 10,000 clients and then evicts, so a long attack can force real clients to register again. The `file` and `dynamodb` stores have no such cap.
+5. Limit the request rate in your gateway. The server only limits `/register`, which needs no sign-in: 16 KiB per registration, and 10 per minute per address (60 in total, both configurable) on each instance. This slows abuse but does not stop it: the `memory` store keeps 10,000 clients and then evicts, so a long attack can force real clients to register again. The `file` and `dynamodb` stores have no such cap.
 
 ---
 
