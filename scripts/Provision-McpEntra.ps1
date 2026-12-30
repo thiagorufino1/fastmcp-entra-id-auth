@@ -5,9 +5,8 @@
     client secret, admin consent, security groups, and role assignments.
 
 .DESCRIPTION
-    Safe to re-run for app registration, scopes, roles, and groups. Client
-    secret generation rotates the secret on each run unless -SkipClientSecret
-    is used.
+    Reuse requires verified object IDs. A new -OutEnvFile generates a secret
+    unless -SkipClientSecret is used. Tenant-wide consent requires -GrantAdminConsent.
     Outputs a .env-compatible block (and optionally writes a file) so the
     application can be configured without manual copy-paste from the portal.
 
@@ -48,11 +47,16 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$TenantId,
+    [string]$AppObjectId,
+    [string]$ReadGroupObjectId,
+    [string]$AdminGroupObjectId,
+    [guid[]]$ApprovedAdminMembers = @(),
     [string]$DisplayName = 'mcp-lab',
     [string]$ReadGroupName = 'mcp-trc-read',
     [string]$AdminGroupName = 'mcp-trc-admin',
     [string]$OutEnvFile,
     [switch]$SkipClientSecret,
+    [switch]$GrantAdminConsent,
     [switch]$SkipAdminConsent
 )
 
@@ -76,7 +80,15 @@ if ($account.tenantId -ne $TenantId) {
 Write-Info "Authenticated as $($account.user) in tenant $TenantId"
 Write-Host ""
 
-$app = New-McpAppRegistration -DisplayName $DisplayName
+$deployment = Get-McpDeployment -AppName $DisplayName -ReadName $ReadGroupName -AdminName $AdminGroupName `
+    -AppId $AppObjectId -ReadId $ReadGroupObjectId -AdminId $AdminGroupObjectId -ApprovedAdminMembers $ApprovedAdminMembers
+if ($OutEnvFile -and (Test-Path -LiteralPath $OutEnvFile)) { throw 'Output file already exists' }
+if ($deployment.App) {
+    $app = @{ appId=$deployment.App.appId; objectId=$deployment.App.id }
+} else {
+    $app = New-McpAppRegistration -DisplayName $DisplayName
+    Write-Info "App object ID: $($app.objectId)"
+}
 $clientId = $app.appId
 $objectId = $app.objectId
 
@@ -93,15 +105,22 @@ $roleIds = Set-McpAppRoles -ObjectId $objectId -Roles $roleSpecs
 $sp = New-McpServicePrincipal -AppId $clientId
 $spId = $sp.id
 
+$readGroupId = if ($deployment.Read) { $deployment.Read.id } else { New-McpSecurityGroup -OwnerId $deployment.Owner -DisplayName $ReadGroupName }
+$adminGroupId = if ($deployment.Admin) { $deployment.Admin.id } else { New-McpSecurityGroup -OwnerId $deployment.Owner -DisplayName $AdminGroupName }
+$expected = @{}
+$expected[[string]$roleIds['mcp-trc-read']] = $readGroupId
+$expected[[string]$roleIds['mcp-trc-admin']] = $adminGroupId
+Enable-McpGroupAccess -ResourceId $spId -Expected $expected
+
 $clientSecret = $null
-if (-not $SkipClientSecret) {
+if (-not $SkipClientSecret -and $OutEnvFile) {
     $clientSecret = New-McpClientSecret -AppId $clientId
 }
 else {
     Write-Info "Skipping client secret (AUTH_MODE=jwt does not need it)"
 }
 
-if (-not $SkipAdminConsent) {
+if ($GrantAdminConsent -and -not $SkipAdminConsent) {
     try {
         Grant-McpAdminConsent -ServicePrincipalId $spId -ScopeName 'access_as_user'
     }
@@ -113,9 +132,6 @@ if (-not $SkipAdminConsent) {
 else {
     Write-Info "Skipping admin consent (apply manually in portal)"
 }
-
-$readGroupId = New-McpSecurityGroup -DisplayName $ReadGroupName
-$adminGroupId = New-McpSecurityGroup -DisplayName $AdminGroupName
 
 Set-McpAppRoleAssignment -PrincipalId $readGroupId  -ResourceId $spId -AppRoleId $roleIds['mcp-trc-read']  -RoleValue 'mcp-trc-read'
 Set-McpAppRoleAssignment -PrincipalId $adminGroupId -ResourceId $spId -AppRoleId $roleIds['mcp-trc-admin'] -RoleValue 'mcp-trc-admin'
@@ -134,15 +150,20 @@ $envContent = @"
 AZURE_TENANT_ID=$TenantId
 AZURE_CLIENT_ID=$clientId
 MCP_BASE_URL=http://localhost:8000
-AUTH_MODE=jwt
+AUTH_MODE=oauth
+MCP_OAUTH_STORAGE_BACKEND=memory
 "@
 
 if ($clientSecret) {
-    $envContent += "`nAZURE_CLIENT_SECRET=$clientSecret"
+    $bytes = [byte[]]::new(48)
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $key = [Convert]::ToBase64String($bytes)
+    $envContent += "`nAZURE_CLIENT_SECRET=$clientSecret`nFASTMCP_JWT_SIGNING_KEY=$key"
 }
 
 if ($OutEnvFile) {
-    $envContent | Out-File $OutEnvFile -Encoding utf8 -NoNewline
+    Write-McpPrivateFile -Path $OutEnvFile -Content $envContent
     Write-Ok "Wrote $OutEnvFile"
     if ($clientSecret) {
         Write-Warning "File contains client_secret. Treat as sensitive."
@@ -153,7 +174,8 @@ else {
 AZURE_TENANT_ID=$TenantId
 AZURE_CLIENT_ID=$clientId
 MCP_BASE_URL=http://localhost:8000
-AUTH_MODE=jwt
+AUTH_MODE=oauth
+MCP_OAUTH_STORAGE_BACKEND=memory
 "@
     Write-Host "=== .env values ===" -ForegroundColor Yellow
     Write-Host $safeEnvContent

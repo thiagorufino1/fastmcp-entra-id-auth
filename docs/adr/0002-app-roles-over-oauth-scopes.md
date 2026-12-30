@@ -31,6 +31,8 @@ invocation. Assign roles to security groups (not directly to users), so
 that access management is a group-membership change with no application
 deployment.
 
+Entra uses `allowedMemberTypes: ["User"]` for users and groups. The provisioning script restricts assignments to approved security groups. The MCP consumes the resulting roles without requiring group claims or group IDs. Direct grants made outside provisioning are indistinguishable in a roles-only token and must be audited in Entra.
+
 Keep one OAuth scope, `access_as_user`, as the minimum required for
 clients to obtain a token; it carries no authorization weight on its own.
 

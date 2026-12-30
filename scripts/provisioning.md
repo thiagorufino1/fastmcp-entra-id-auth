@@ -13,21 +13,25 @@ plus a teardown counterpart.
 2. **Identifier URI**: `api://<client-id>`
 3. **Token version**: `requestedAccessTokenVersion: 2` (rejects v1.0 tokens)
 4. **OAuth scope**: `access_as_user` (delegated, user consent)
-5. **App Roles**: `mcp-trc-read` and `mcp-trc-admin` (allowed: `User`, `Application`)
+5. **App Roles**: `mcp-trc-read` and `mcp-trc-admin` (`allowedMemberTypes` is `User`, assigned only to security groups)
 6. **Service Principal**: enables sign-ins for the App Registration
 7. **Client Secret**: optional, only for `AUTH_MODE=oauth`
-8. **Admin Consent**: `AllPrincipals` grant for `access_as_user`
+8. **Admin Consent**: optional `-GrantAdminConsent` requests an `AllPrincipals` grant for `access_as_user`
 9. **Security Groups**: `mcp-trc-read`, `mcp-trc-admin`
 10. **App Role Assignments**: group -> role bindings
 
-Every step is idempotent: re-running detects existing resources and skips
-creation. App Roles are merged into the existing `appRoles` collection rather
-than replaced.
+Save the object IDs in the first run's summary. For reuse or teardown pass
+`-AppObjectId`, `-ReadGroupObjectId` and `-AdminGroupObjectId` for existing
+objects. The app object ID differs from its client ID. The signed-in user
+must be the sole owner. Duplicate names, dynamic groups and incomplete
+owner or membership lists stop the operation. Review administrator members
+and pass their user object IDs in `-ApprovedAdminMembers` as a GUID array.
+Nested administrator groups are unsupported. Use a dedicated deployment.
 
 ## Requirements
 
 - **Azure CLI** (`az`) authenticated against the target tenant
-- **PowerShell** 7+ recommended (5.1 works for the calls used here)
+- **PowerShell** 7.3+ on Unix or Windows PowerShell 5.1+ on Windows.
 - **Permissions** of the running user:
   - `Application Administrator` (minimum) - to create App Registration, SP, App Roles
   - `Group Administrator` or `Groups Administrator` - to create security groups
@@ -66,13 +70,13 @@ The script ends by printing or writing a `.env`-compatible block:
 AZURE_TENANT_ID=...
 AZURE_CLIENT_ID=...
 MCP_BASE_URL=http://localhost:8000
-AUTH_MODE=jwt
-AZURE_CLIENT_SECRET=...   # only if not -SkipClientSecret
+AUTH_MODE=oauth
+MCP_OAUTH_STORAGE_BACKEND=memory
+AZURE_CLIENT_SECRET=...   # generated only with -OutEnvFile, unless skipped
+FASTMCP_JWT_SIGNING_KEY=...   # generated alongside the secret
 ```
 
-That block only covers tenant/app registration values. For `AUTH_MODE=oauth`,
-the runtime still needs `FASTMCP_JWT_SIGNING_KEY`, `MCP_OAUTH_STORAGE_DIR`,
-and `MCP_OAUTH_STORAGE_ENCRYPTION_KEY` configured separately.
+For JWT clients set `AUTH_MODE=jwt` explicitly. File and DynamoDB storage require a separate Fernet key. The service principal requires assignment. Only the two approved security groups may receive the corresponding App Roles. Review unexpected existing assignments before retrying. Entra uses `User` for both users and groups. The MCP checks the delegated scope and role, without consuming group IDs. Enforce assignment governance in Entra. Group assignment requires Entra ID P1 or P2 and direct membership.
 
 ## Adding users to groups
 
@@ -90,7 +94,9 @@ not on existing tokens. For immediate revocation, configure
 ## Teardown
 
 ```powershell
-./scripts/Remove-McpEntra.ps1 -TenantId <TENANT_ID>
+./scripts/Remove-McpEntra.ps1 -TenantId $tenant -AppObjectId $appObjectId `
+    -ReadGroupObjectId $readId -AdminGroupObjectId $adminId `
+    -ApprovedAdminMembers $reviewedUserIds -WhatIf
 ```
 
 Confirms interactively (type `delete`) unless `-Force` is passed. Removing the
@@ -114,10 +120,10 @@ trigger to create rather than fail.
 
 ## Operational notes
 
-- **Client secrets rotate on every run.** `New-McpClientSecret` calls
-  `az ad app credential reset`, which generates a fresh secret and invalidates
-  previous ones with the same display name. Capture the output immediately or
-  use `-SkipClientSecret`.
+- **Secrets are appended** only with a new `-OutEnvFile` path and without
+  `-SkipClientSecret`. Existing credentials remain valid. Revoke replaced
+  credentials after migration. Export uses an exclusive file with a private ACL
+  on Windows or mode 0600 on Unix. Store it outside synced folders.
 - **Secrets stay out of stdout.** The provisioning script no longer prints
   `AZURE_CLIENT_SECRET` to the terminal. Use `-OutEnvFile` to capture the
   generated `.env` block.
