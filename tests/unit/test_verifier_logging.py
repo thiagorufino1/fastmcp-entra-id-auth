@@ -26,6 +26,11 @@ def _reset_structlog():
 def make_verifier(monkeypatch):
     def _factory(parent_return: _FakeAccessToken | None):
         async def _fake_super_verify(self, token: str):
+            if parent_return:
+                parent_return.claims.update(
+                    tid="00000000-0000-0000-0000-000000000001",
+                    scp="access_as_user",
+                )
             return parent_return
 
         monkeypatch.setattr(
