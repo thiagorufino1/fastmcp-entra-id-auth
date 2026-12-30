@@ -1,20 +1,54 @@
+import time
+from collections import Counter
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp
 
-# Client registration needs no sign-in and is stored, so keep each one small.
+from ..observability.logging_config import get_logger
+
+# Client registration needs no sign-in and is stored, so limit its size and rate
+# (RFC 7591, section 3). The counters are per process: the server runs one instance.
 _MAX_REGISTRATION_BYTES = 16 * 1024
+_WINDOW_SECONDS = 60
+_MAX_PER_ADDRESS = 10
+_MAX_IN_TOTAL = 60
+
+_logger = get_logger("mcp_example.middleware.endpoint")
 
 
 class RegistrationLimit:
-    def __init__(self, app: ASGIApp):
+    def __init__(self, app: ASGIApp, clock: Callable[[], float] = time.monotonic):
         self.app = app
+        self.clock = clock
+        self.window_start = clock()
+        # Never holds more than _MAX_IN_TOTAL addresses.
+        self.accepted: Counter[str] = Counter()
+
+    def _allow(self, address: str) -> bool:
+        now = self.clock()
+        if now - self.window_start >= _WINDOW_SECONDS:
+            self.window_start = now
+            self.accepted.clear()
+        if self.accepted[address] >= _MAX_PER_ADDRESS or self.accepted.total() >= _MAX_IN_TOTAL:
+            return False
+        self.accepted[address] += 1
+        return True
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["path"] != "/register":
             await self.app(scope, receive, send)
+            return
+        if scope["method"] == "POST" and not self._allow((scope.get("client") or ("",))[0]):
+            _logger.warning("auth.registration.rate_limited")
+            response = PlainTextResponse(
+                "Too many requests",
+                status_code=429,
+                headers={"Retry-After": str(_WINDOW_SECONDS)},
+            )
+            await response(scope, receive, send)
             return
         # Read before the app does: a chunked body announces no length.
         messages = []

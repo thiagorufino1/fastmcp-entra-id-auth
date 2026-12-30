@@ -414,7 +414,7 @@ The image runs as a non-root user (UID 10001). Use `GET /health` for liveness an
 2. Register `<MCP_BASE_URL>/auth/callback` in Entra.
 3. List the client callbacks in `MCP_OAUTH_REDIRECT_URIS`.
 4. Inject secrets from a secret manager.
-5. Limit the request rate in your gateway, especially on `/register`. **The server does not.** It only caps each registration at 16 KiB.
+5. Limit the request rate in your gateway. The server only limits `/register`, which needs no sign-in: 16 KiB per registration, and 10 per minute per address (60 in total) on each instance. This slows abuse but does not stop it: the `memory` store keeps 10,000 clients and then evicts, so a long attack can force real clients to register again. The `file` and `dynamodb` stores have no such cap.
 
 ---
 

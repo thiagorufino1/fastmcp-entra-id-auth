@@ -13,6 +13,10 @@ from key_value.aio.stores.filetree import (
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 
+# The memory store evicts entries beyond this. Anyone can register a client, so
+# /register is rate limited to slow down attempts to push real clients out.
+_MEMORY_MAX_ENTRIES = 10_000
+
 
 def build_oauth_client_storage(
     *,
@@ -24,7 +28,7 @@ def build_oauth_client_storage(
     region: str = "",
 ) -> AsyncKeyValue:
     if backend == "memory":
-        return MemoryStore(max_entries_per_collection=10_000)
+        return MemoryStore(max_entries_per_collection=_MEMORY_MAX_ENTRIES)
     fernet = Fernet(encryption_key)
     if backend == "dynamodb":
         from key_value.aio.stores.dynamodb import DynamoDBStore  # noqa: PLC0415 - load only when selected
