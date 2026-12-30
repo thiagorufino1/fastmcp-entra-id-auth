@@ -7,6 +7,7 @@ from starlette.testclient import TestClient
 
 from mcp_example.config.settings import load_settings
 from mcp_example.server import create_http_app
+from mcp_example.tools import TOOLS
 
 
 def test_http_protocol(azure_env, monkeypatch):
@@ -85,7 +86,7 @@ def test_http_protocol(azure_env, monkeypatch):
             "/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=headers
         )
         tools = rpc("tools/list", {}, 2)["tools"]
-        assert len(tools) == 4
+        assert len(tools) == len(TOOLS)
         for i, (name, expected) in enumerate(
             {"add": 8, "subtract": 4, "multiply": 12, "divide": 3}.items(), 3
         ):

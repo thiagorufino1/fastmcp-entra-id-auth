@@ -1,53 +1,50 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+from fastmcp import FastMCP
+from fastmcp.tools import tool as tool_decorator
+
+from mcp_example import tools
+from mcp_example.observability.telemetry import tool_label
 from mcp_example.server import create_mcp
-from mcp_example.tools import add, divide, multiply, register_tools, subtract
 
 
 class _FakeMcp:
     def __init__(self) -> None:
         self.added: list = []
 
-    def add_tool(self, tool) -> None:
-        self.added.append(tool)
+    def add_tool(self, function) -> SimpleNamespace:
+        self.added.append(function)
+        return SimpleNamespace(name=function.__name__)
 
 
-class TestToolRegistration:
-    def test_exports_expected_tools(self):
-        assert callable(add)
-        assert callable(subtract)
-        assert callable(multiply)
-        assert callable(divide)
-
-    def test_register_tools_is_explicit(self):
-        mcp = _FakeMcp()
-        register_tools(mcp)
-        assert [tool.__name__ for tool in mcp.added] == [
-            "add",
-            "subtract",
-            "multiply",
-            "divide",
-        ]
-
-    def test_register_tools_only_adds_known_tools(self):
-        mcp = _FakeMcp()
-        register_tools(mcp)
-        assert {tool.__name__ for tool in mcp.added} == {
-            "add",
-            "subtract",
-            "multiply",
-            "divide",
-        }
+def test_register_tools_adds_exactly_the_listed_set():
+    mcp = _FakeMcp()
+    tools.register_tools(mcp)
+    assert mcp.added == list(tools.TOOLS)
 
 
-async def test_tools_are_self_describing(azure_env):
-    """As a reference example, every tool documents its inputs and outputs."""
-    tools = [tool.to_mcp_tool() for tool in await create_mcp()._list_tools()]
-    assert len(tools) == 4
-    for tool in tools:
-        assert tool.title
-        assert tool.annotations.read_only_hint is True
-        assert tool.annotations.open_world_hint is False
-        for name in ("a", "b"):
-            assert tool.input_schema["properties"][name]["description"]
-        assert set(tool.output_schema["required"]) == {"a", "b", "result"}
+async def test_every_tool_is_protected_and_self_describing(azure_env):
+    """Guards any new tool: it must declare a permission policy and document itself."""
+    registered = await create_mcp()._list_tools()
+    assert len(registered) == len(tools.TOOLS)
+    for tool in registered:
+        assert tool.auth, f"{tool.name} has no permission policy"
+        described = tool.to_mcp_tool()
+        assert described.title
+        assert described.annotations.read_only_hint is not None
+        assert all(p.get("description") for p in described.input_schema["properties"].values())
+        assert described.output_schema
+
+
+def test_new_tool_gets_its_own_metric_label(monkeypatch):
+    @tool_decorator(name="echo")
+    def echo(value: str) -> str:
+        return value
+
+    monkeypatch.setattr(tools, "TOOLS", (*tools.TOOLS, echo))
+    tools.register_tools(FastMCP("test"))
+
+    assert tool_label("echo") == "echo"
+    assert tool_label("made-up-by-a-client") == "unknown"
