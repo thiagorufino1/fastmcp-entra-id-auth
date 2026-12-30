@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: MCP audit logs, operational dashboard and alarms for the OTLP Collector
+Parameters:
+  NotificationTopic:
+    Type: String
+    Default: ''
+    Description: Optional existing SNS topic ARN in this region
+  RetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [7, 14, 30, 60, 90, 180, 365]
+Conditions:
+  Notify: !Not [!Equals [!Ref NotificationTopic, '']]
+Resources:
+  Audit:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: !Sub '/mcp/${AWS::StackName}'
+      RetentionInDays: !Ref RetentionDays
+  CollectorAccess:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:DescribeLogStreams, logs:PutLogEvents]
+            Resource: !GetAtt Audit.Arn
+          - Effect: Allow
+            Action: [xray:PutTraceSegments, xray:PutTelemetryRecords]
+            Resource: '*'
+  ToolFailures:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Audit
+      FilterPattern: '{ $.event = "mcp.tool.call.error" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub 'MCP/${AWS::StackName}'
+          MetricName: ToolFailures
+          MetricValue: '1'
+          DefaultValue: 0
+  Denials:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Audit
+      FilterPattern: '{ ($.event = "mcp.http.completed") && ($.status = 403) }'
+      MetricTransformations:
+        - MetricNamespace: !Sub 'MCP/${AWS::StackName}'
+          MetricName: Forbidden
+          MetricValue: '1'
+          DefaultValue: 0
+  ForbiddenAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: !Sub 'MCP/${AWS::StackName}'
+      MetricName: Forbidden
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [Notify, [!Ref NotificationTopic], !Ref 'AWS::NoValue']
+  ToolFailuresAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: !Sub 'MCP/${AWS::StackName}'
+      MetricName: ToolFailures
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [Notify, [!Ref NotificationTopic], !Ref 'AWS::NoValue']
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub 'MCP-${AWS::StackName}'
+      DashboardBody: !Sub |
+        {"widgets":[
+          {"type":"metric","x":0,"y":0,"width":24,"height":6,"properties":{
+            "title":"Tool errors and forbidden requests","region":"${AWS::Region}","stat":"Sum","period":300,
+            "metrics":[["MCP/${AWS::StackName}","ToolFailures"],[".","Forbidden"]]}},
+          {"type":"log","x":0,"y":6,"width":12,"height":6,"properties":{
+            "title":"Calls by tool","region":"${AWS::Region}","view":"timeSeries",
+            "query":"SOURCE '${Audit}' | filter event = 'mcp.tool.call.start' | stats count(*) by bin(5m), tool"}},
+          {"type":"log","x":12,"y":6,"width":12,"height":6,"properties":{
+            "title":"Successful calls p95 (ms)","region":"${AWS::Region}","view":"timeSeries",
+            "query":"SOURCE '${Audit}' | filter event = 'mcp.tool.call.success' | stats pct(duration_ms,95) by bin(5m), tool"}},
+          {"type":"log","x":0,"y":12,"width":24,"height":7,"properties":{
+            "title":"Recent tool audit","region":"${AWS::Region}","view":"table",
+            "query":"SOURCE '${Audit}' | fields @timestamp, event, tool, tid, oid, entra_client_id, client_reported_name, duration_ms, trace_id, request_id | filter event like /mcp[.]tool[.]call[.](success|error)/ | sort @timestamp desc | limit 50"}}
+        ]}
+Outputs:
+  LogGroup:
+    Value: !Ref Audit
+  MetricNamespace:
+    Value: !Sub 'MCP/${AWS::StackName}'
+  CollectorPolicyArn:
+    Value: !Ref CollectorAccess
