@@ -68,7 +68,8 @@ def load_settings() -> Settings:
     if auth_mode not in {"jwt", "oauth"}:
         raise ValueError("AUTH_MODE must be either 'jwt' or 'oauth'")
 
-    base_url = os.getenv("MCP_BASE_URL", DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    port = os.getenv("MCP_PORT", "").strip() or "8000"
+    base_url = os.getenv("MCP_BASE_URL", "").strip() or f"http://localhost:{port}"
 
     url = urlsplit(base_url)
     local = url.hostname in {"localhost", "127.0.0.1", "::1"}
