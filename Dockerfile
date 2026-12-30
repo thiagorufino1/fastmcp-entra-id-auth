@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG PYTHON_VERSION=3.12.7
+ARG PYTHON_VERSION=3.12
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
 
@@ -19,12 +19,13 @@ RUN apt-get update \
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 
-COPY requirements.txt ./
-RUN pip install -r requirements.txt
+ARG LOCKFILE=requirements.txt
+COPY ${LOCKFILE} ./dependencies.txt
+RUN pip install --require-hashes -r dependencies.txt
 
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
-RUN pip install --no-deps .
+RUN pip install --no-deps . && pip check
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 
@@ -34,6 +35,7 @@ ARG APP_GID=10001
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONHASHSEED=random \
+    MCP_HOST=0.0.0.0 \
     MCP_OAUTH_STORAGE_DIR=/data/oauth \
     PATH="/opt/venv/bin:${PATH}"
 
