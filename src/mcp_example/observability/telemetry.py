@@ -13,7 +13,7 @@ from opentelemetry import trace
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 try:
-    VERSION = version("mcp-entra-id")
+    VERSION = version("mcp-example")
 except PackageNotFoundError:
     VERSION = "0.1.0"
 
@@ -96,7 +96,7 @@ def downstream(service: str, operation: str):
 
 
 def enrich_log(_logger, method, event):
-    event.setdefault("service.name", os.getenv("OTEL_SERVICE_NAME", "fastmcp-entra-id-auth"))
+    event.setdefault("service.name", os.getenv("OTEL_SERVICE_NAME", "mcp-example"))
     event.setdefault("service.version", VERSION)
     event.setdefault("deployment.environment.name", os.getenv("MCP_ENVIRONMENT", "local"))
     ctx = trace.get_current_span().get_span_context()

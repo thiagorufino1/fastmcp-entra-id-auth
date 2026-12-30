@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from mcp_entra_id.config.settings import load_settings
+from mcp_example.config.settings import load_settings
 
 
 @pytest.fixture(autouse=True)

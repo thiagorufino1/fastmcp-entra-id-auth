@@ -5,7 +5,7 @@ import uuid
 import pytest
 import structlog
 
-from mcp_entra_id.middleware.correlation import CorrelationMiddleware, _generate_request_id
+from mcp_example.middleware.correlation import CorrelationMiddleware, _generate_request_id
 
 
 @pytest.fixture(autouse=True)

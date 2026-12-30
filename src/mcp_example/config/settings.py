@@ -11,7 +11,7 @@ from platformdirs import user_data_dir
 DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_AUTH_MODE = "oauth"
 DEFAULT_OAUTH_BACKEND = "memory"
-DEFAULT_OAUTH_STORAGE_DIR = str(Path(user_data_dir("fastmcp-auth-entraid")) / "oauth")
+DEFAULT_OAUTH_STORAGE_DIR = str(Path(user_data_dir("mcp-example")) / "oauth")
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,7 +29,7 @@ class Exporters:
     def __init__(self):
         resource = Resource.create(
             {
-                "service.name": os.getenv("OTEL_SERVICE_NAME", "fastmcp-entra-id-auth"),
+                "service.name": os.getenv("OTEL_SERVICE_NAME", "mcp-example"),
                 "service.version": VERSION,
                 "deployment.environment.name": os.getenv("MCP_ENVIRONMENT", "local"),
             }
@@ -38,18 +38,18 @@ class Exporters:
             traces = TracerProvider(resource=resource, shutdown_on_exit=False)
             stack.callback(traces.shutdown)
             traces.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
-            self.tracer = traces.get_tracer("mcp_entra_id.mcp")
+            self.tracer = traces.get_tracer("mcp_example.mcp")
             logs = LoggerProvider(resource=resource, shutdown_on_exit=False)
             stack.callback(logs.shutdown)
             logs.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
-            self.logger = logs.get_logger("mcp_entra_id.audit")
+            self.logger = logs.get_logger("mcp_example.audit")
             metrics = MeterProvider(
                 resource=resource,
                 shutdown_on_exit=False,
                 metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())],
             )
             stack.callback(metrics.shutdown)
-            meter = metrics.get_meter("mcp_entra_id.mcp")
+            meter = metrics.get_meter("mcp_example.mcp")
             self.counters: dict[str, Any] = {
                 k: meter.create_counter(k)
                 for k in (

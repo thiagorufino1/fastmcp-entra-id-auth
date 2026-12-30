@@ -11,9 +11,9 @@ from fastmcp.server.auth.providers.jwt import JWTVerifier, RSAKeyPair
 from starlette.testclient import TestClient
 from structlog.testing import capture_logs
 
-from mcp_entra_id.config.settings import load_settings
-from mcp_entra_id.server import create_http_app, create_mcp
-from mcp_entra_id.storage.oauth import build_oauth_client_storage
+from mcp_example.config.settings import load_settings
+from mcp_example.server import create_http_app, create_mcp
+from mcp_example.storage.oauth import build_oauth_client_storage
 
 
 def _register(client, redirect_uri):
@@ -129,7 +129,7 @@ def test_bad_startup_configuration_stops_the_process():
         "MCP_PORT": "0",
     }
     result = subprocess.run(
-        [sys.executable, "-m", "mcp_entra_id"],
+        [sys.executable, "-m", "mcp_example"],
         env=env,
         capture_output=True,
         text=True,
@@ -142,7 +142,7 @@ def test_bad_startup_configuration_stops_the_process():
 def test_server_logs_are_json_and_hide_session_ids():
     script = (
         "import logging\n"
-        "from mcp_entra_id.observability.logging_config import configure_logging\n"
+        "from mcp_example.observability.logging_config import configure_logging\n"
         "configure_logging()\n"
         "logging.getLogger('fastmcp.server.auth').warning('library warning')\n"
         "logging.getLogger('mcp.server.streamable_http_manager').info("

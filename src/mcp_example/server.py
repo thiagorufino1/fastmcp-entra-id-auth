@@ -27,7 +27,7 @@ def create_mcp() -> FastMCP:
             yield {}
 
     mcp = FastMCP(
-        "mcp-entra-id",
+        "mcp-example",
         auth=build_auth_provider(settings, resources=resources),
         lifespan=lifespan,
         mask_error_details=True,

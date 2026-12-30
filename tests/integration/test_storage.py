@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from cryptography.fernet import Fernet
 
-from mcp_entra_id.storage.oauth import build_oauth_client_storage
+from mcp_example.storage.oauth import build_oauth_client_storage
 
 
 @pytest.mark.parametrize("backend", ["memory", "file"])

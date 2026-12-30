@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from cryptography.fernet import Fernet
 
-from mcp_entra_id.storage.oauth import build_oauth_client_storage
+from mcp_example.storage.oauth import build_oauth_client_storage
 
 
 def test_build_oauth_client_storage_returns_encrypted_wrapper(tmp_path):

@@ -4,8 +4,8 @@ import dataclasses
 
 import pytest
 
-from mcp_entra_id.auth.policy import ALLOWED_ROLES
-from mcp_entra_id.config.settings import (
+from mcp_example.auth.policy import ALLOWED_ROLES
+from mcp_example.config.settings import (
     DEFAULT_AUTH_MODE,
     DEFAULT_BASE_URL,
     Settings,

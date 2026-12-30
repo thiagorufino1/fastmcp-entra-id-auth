@@ -5,8 +5,8 @@ import pytest
 from fastmcp.server.auth.providers.jwt import JWTVerifier, RSAKeyPair
 from starlette.testclient import TestClient
 
-from mcp_entra_id.config.settings import load_settings
-from mcp_entra_id.server import create_http_app
+from mcp_example.config.settings import load_settings
+from mcp_example.server import create_http_app
 
 
 def test_http_protocol(azure_env, monkeypatch):
@@ -146,7 +146,7 @@ async def test_oauth_enforces_upstream_identity(oauth_env, monkeypatch):
 
     from fastmcp.server.auth.providers.azure import AzureProvider
 
-    from mcp_entra_id.auth.verifier import build_auth_provider
+    from mcp_example.auth.verifier import build_auth_provider
 
     settings = load_settings()
     claims = {

@@ -12,7 +12,7 @@ from opentelemetry import trace
 from ..observability import telemetry
 from ..observability.logging_config import get_logger
 
-_logger = get_logger("mcp_entra_id.middleware.audit")
+_logger = get_logger("mcp_example.middleware.audit")
 
 
 def _claims_from_token() -> dict[str, Any]:

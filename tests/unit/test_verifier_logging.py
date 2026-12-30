@@ -7,7 +7,7 @@ import pytest
 import structlog
 from structlog.testing import capture_logs
 
-from mcp_entra_id.auth.verifier import RoleEnforcedJWTVerifier
+from mcp_example.auth.verifier import RoleEnforcedJWTVerifier
 
 
 @dataclass
@@ -34,7 +34,7 @@ def make_verifier(monkeypatch):
             return parent_return
 
         monkeypatch.setattr(
-            "mcp_entra_id.auth.verifier.AzureJWTVerifier.verify_token",
+            "mcp_example.auth.verifier.AzureJWTVerifier.verify_token",
             _fake_super_verify,
         )
 

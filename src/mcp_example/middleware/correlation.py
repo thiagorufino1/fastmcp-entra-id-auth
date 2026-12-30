@@ -13,7 +13,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from ..observability import telemetry
 from ..observability.logging_config import get_logger
 
-_logger = get_logger("mcp_entra_id.middleware.correlation")
+_logger = get_logger("mcp_example.middleware.correlation")
 
 _REQUEST_ID_HEADER = "x-request-id"
 
