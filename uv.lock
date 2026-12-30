@@ -1445,6 +1445,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "starlette" },
     { name = "structlog" },
+    { name = "typing-extensions" },
     { name = "uvicorn" },
 ]
 
@@ -1496,6 +1497,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'lint'", specifier = ">=0.8" },
     { name = "starlette", specifier = ">=1.11.2" },
     { name = "structlog", specifier = ">=24.4" },
+    { name = "typing-extensions", specifier = ">=4.12" },
     { name = "uvicorn", specifier = ">=0.42" },
 ]
 provides-extras = ["telemetry", "aws", "tests", "lint", "dev"]
