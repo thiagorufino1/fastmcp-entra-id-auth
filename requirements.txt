@@ -138,7 +138,7 @@ python-dotenv==1.2.2
     # via
     #   fastmcp
     #   pydantic-settings
-python-multipart==0.0.29
+python-multipart==0.0.31
     # via mcp
 pywin32==311; platform_system == "Windows"
     # via mcp
