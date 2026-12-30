@@ -1,4 +1,3 @@
-import importlib.util
 from contextlib import AsyncExitStack, asynccontextmanager
 from unittest.mock import AsyncMock
 
@@ -29,7 +28,6 @@ async def test_persistence(tmp_path, backend):
     assert await store.get("example", collection="one") is None
 
 
-@pytest.mark.skipif(not importlib.util.find_spec("aiobotocore"), reason="optional AWS profile")
 async def test_aws_adapter(tmp_path, monkeypatch):
     from aiobotocore.client import AioBaseClient
 

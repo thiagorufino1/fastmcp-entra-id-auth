@@ -47,10 +47,8 @@ def configure():
             raise ValueError(f"{key} requires HTTPS outside loopback")
         if os.getenv(f"OTEL_EXPORTER_OTLP_{signal}PROTOCOL", "http/protobuf") != "http/protobuf":
             raise ValueError("Use OTLP http/protobuf")
-    try:
-        from .otel_sdk import Exporters  # noqa: PLC0415
-    except ImportError as exc:
-        raise RuntimeError("Install the telemetry extra to use OTEL_ENABLED") from exc
+    from .otel_sdk import Exporters  # noqa: PLC0415 - load the SDK only when enabled
+
     return Exporters()
 
 

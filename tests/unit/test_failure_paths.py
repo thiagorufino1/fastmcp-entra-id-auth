@@ -69,8 +69,6 @@ def test_incomplete_settings_fail(oauth_env, monkeypatch, values, message):
     ],
 )
 def test_invalid_storage_requests(tmp_path, arguments, message):
-    if arguments["backend"] == "dynamodb":
-        pytest.importorskip("aiobotocore")
     # The DynamoDB adapter warns that its API is unstable before our checks run.
     expected_warning = (
         pytest.warns(UserWarning, match="unstable") if "table" in arguments else nullcontext()
@@ -92,13 +90,6 @@ def test_invalid_telemetry_settings(monkeypatch, values, message):
     for name, value in values.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(ValueError, match=message):
-        configure()
-
-
-def test_missing_telemetry_extra_is_explained(monkeypatch):
-    monkeypatch.setenv("OTEL_ENABLED", "true")
-    monkeypatch.setitem(__import__("sys").modules, "mcp_example.observability.otel_sdk", None)
-    with pytest.raises(RuntimeError, match="telemetry extra"):
         configure()
 
 

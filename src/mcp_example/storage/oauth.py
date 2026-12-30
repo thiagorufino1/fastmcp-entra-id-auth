@@ -27,7 +27,7 @@ def build_oauth_client_storage(
         return MemoryStore(max_entries_per_collection=10_000)
     fernet = Fernet(encryption_key)
     if backend == "dynamodb":
-        from key_value.aio.stores.dynamodb import DynamoDBStore  # noqa: PLC0415 - optional AWS extra
+        from key_value.aio.stores.dynamodb import DynamoDBStore  # noqa: PLC0415 - load only when selected
 
         if not table or not region:
             raise ValueError("DynamoDB requires table and region")
