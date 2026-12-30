@@ -158,3 +158,27 @@ def test_server_logs_are_json_and_hide_session_ids():
     output = (result.stdout + result.stderr).strip().splitlines()
     assert "deadbeef" not in result.stdout + result.stderr
     assert [json.loads(line)["event"] for line in output] == ["library warning"]
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_oversized_client_registration_is_rejected(oauth_env, chunked):
+    """/register is unauthenticated and stored in memory, so its size is capped."""
+
+    def body(name_length):
+        return json.dumps(
+            {
+                "client_name": "a" * name_length,
+                "redirect_uris": ["http://localhost:1234/callback"],
+                "token_endpoint_auth_method": "none",
+            }
+        ).encode()
+
+    def post(client, content):
+        # A generator is sent without Content-Length.
+        payload = iter([content[:100], content[100:]]) if chunked else content
+        headers = {"Content-Type": "application/json"}
+        return client.post("/register", content=payload, headers=headers)
+
+    with TestClient(create_http_app(), base_url=load_settings().base_url) as client:
+        assert post(client, body(100)).status_code == 201
+        assert post(client, body(20_000)).status_code == 413

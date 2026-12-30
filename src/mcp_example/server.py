@@ -11,7 +11,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from .auth import build_auth_provider
 from .config.settings import load_settings
 from .middleware import AuditMiddleware, CorrelationMiddleware
-from .middleware.endpoint import PublicEndpoint
+from .middleware.endpoint import PublicEndpoint, RegistrationLimit
 from .prompts import register_prompts
 from .resources import register_resources
 from .tools import register_tools
@@ -50,6 +50,7 @@ def create_http_app(extra_middleware: Sequence[Middleware] | None = None) -> ASG
     mcp = create_mcp()
     middleware: list[Middleware] = [
         Middleware(PublicEndpoint, base_url=settings.base_url),
+        Middleware(RegistrationLimit),
     ]
     if extra_middleware:
         middleware.extend(extra_middleware)

@@ -4,6 +4,37 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp
 
+# Client registration needs no sign-in and is stored, so keep each one small.
+_MAX_REGISTRATION_BYTES = 16 * 1024
+
+
+class RegistrationLimit:
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"] != "/register":
+            await self.app(scope, receive, send)
+            return
+        # Read before the app does: a chunked body announces no length.
+        messages = []
+        size = 0
+        while True:
+            message = await receive()
+            messages.append(message)
+            size += len(message.get("body", b""))
+            if size > _MAX_REGISTRATION_BYTES:
+                response = PlainTextResponse("Request body too large", status_code=413)
+                await response(scope, receive, send)
+                return
+            if not message.get("more_body", False):
+                break
+
+        async def replay():
+            return messages.pop(0) if messages else await receive()
+
+        await self.app(scope, replay, send)
+
 
 class PublicEndpoint:
     def __init__(self, app: ASGIApp, base_url: str):
