@@ -7,6 +7,8 @@ from typing import Final
 
 import structlog
 
+from .telemetry import enrich_log
+
 _DEFAULT_LEVEL: Final[str] = "INFO"
 _VALID_LEVELS: Final[frozenset[str]] = frozenset(
     {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"}
@@ -14,6 +16,12 @@ _VALID_LEVELS: Final[frozenset[str]] = frozenset(
 _SENSITIVE_KEYS: Final[frozenset[str]] = frozenset(
     {
         "authorization",
+        "code",
+        "code_verifier",
+        "state",
+        "cookie",
+        "session_id",
+        "upn",
         "access_token",
         "client_secret",
         "id_token",
@@ -43,7 +51,7 @@ def _redact_sensitive_fields(_logger, _method_name, event_dict):
 def configure_logging(*, force: bool = False) -> None:
     """Configure structlog + stdlib logging once per process.
 
-    Emits JSON to stderr. Reads LOG_LEVEL env var (default INFO).
+    Emits JSON to LOG_STREAM. Reads LOG_LEVEL env var (default INFO).
     Idempotent: second call is a no-op unless force=True.
     """
     global _configured  # noqa: PLW0603 — module-level idempotency guard
@@ -51,6 +59,10 @@ def configure_logging(*, force: bool = False) -> None:
         return
 
     level = _resolve_level()
+    destination = os.getenv("LOG_STREAM", "stdout").strip().lower()
+    if destination not in {"stdout", "stderr"}:
+        raise ValueError("LOG_STREAM must be stdout or stderr")
+    stream = sys.stdout if destination == "stdout" else sys.stderr
 
     timestamper = structlog.processors.TimeStamper(fmt="iso", utc=True)
     shared_processors: list = [
@@ -60,6 +72,7 @@ def configure_logging(*, force: bool = False) -> None:
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
         _redact_sensitive_fields,
+        enrich_log,
     ]
 
     structlog.configure(
@@ -69,7 +82,7 @@ def configure_logging(*, force: bool = False) -> None:
         ],
         wrapper_class=structlog.make_filtering_bound_logger(level),
         context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
+        logger_factory=structlog.PrintLoggerFactory(file=stream),
         cache_logger_on_first_use=True,
     )
 
@@ -77,7 +90,7 @@ def configure_logging(*, force: bool = False) -> None:
     for handler in list(root.handlers):
         root.removeHandler(handler)
 
-    handler = logging.StreamHandler(sys.stderr)
+    handler = logging.StreamHandler(stream)
     handler.setFormatter(
         structlog.stdlib.ProcessorFormatter(
             foreign_pre_chain=shared_processors,
