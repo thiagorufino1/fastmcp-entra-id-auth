@@ -14,6 +14,6 @@ def register(mcp: FastMCP) -> None:
     )
     def arithmetic_operations() -> str:
         return (
-            "Use integers a and b. soma adds, subtracao subtracts, "
-            "multiplicacao multiplies, and divisao divides. For divisao, b must be nonzero."
+            "Use integers a and b. add adds, subtract subtracts, "
+            "multiply multiplies, and divide divides. For divide, b must be nonzero."
         )

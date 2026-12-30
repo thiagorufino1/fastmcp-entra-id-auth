@@ -5,16 +5,16 @@ from fastmcp.tools import tool
 from .common import AUTHORIZED, READ_ONLY
 
 
-class SubtracaoResult(TypedDict):
+class SubtractResult(TypedDict):
     a: int
     b: int
-    resultado: int
+    result: int
 
 
-@tool(name="subtracao", title="Subtraction", annotations=READ_ONLY, auth=AUTHORIZED)
-def subtracao(
+@tool(name="subtract", title="Subtraction", annotations=READ_ONLY, auth=AUTHORIZED)
+def subtract(
     a: Annotated[int, "Number to subtract from."],
     b: Annotated[int, "Number to subtract."],
-) -> SubtracaoResult:
+) -> SubtractResult:
     """Subtract b from a and return the operands and the difference."""
-    return {"a": a, "b": b, "resultado": a - b}
+    return {"a": a, "b": b, "result": a - b}

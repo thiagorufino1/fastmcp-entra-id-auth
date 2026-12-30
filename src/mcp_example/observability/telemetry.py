@@ -18,7 +18,7 @@ except PackageNotFoundError:
     VERSION = "0.1.0"
 
 current: ContextVar[Any] = ContextVar("mcp_telemetry", default=None)
-_TOOLS = frozenset({"soma", "subtracao", "multiplicacao", "divisao"})
+_TOOLS = frozenset({"add", "subtract", "multiply", "divide"})
 
 
 def tool_label(name: str) -> str:

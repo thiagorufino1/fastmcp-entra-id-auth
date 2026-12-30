@@ -5,16 +5,16 @@ from fastmcp.tools import tool
 from .common import AUTHORIZED, READ_ONLY
 
 
-class SomaResult(TypedDict):
+class AddResult(TypedDict):
     a: int
     b: int
-    resultado: int
+    result: int
 
 
-@tool(name="soma", title="Addition", annotations=READ_ONLY, auth=AUTHORIZED)
-def soma(
+@tool(name="add", title="Addition", annotations=READ_ONLY, auth=AUTHORIZED)
+def add(
     a: Annotated[int, "First addend."],
     b: Annotated[int, "Second addend."],
-) -> SomaResult:
+) -> AddResult:
     """Add two integers and return the operands and the sum."""
-    return {"a": a, "b": b, "resultado": a + b}
+    return {"a": a, "b": b, "result": a + b}
