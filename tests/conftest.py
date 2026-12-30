@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import pytest
+from cryptography.fernet import Fernet
 
-from app.config import load_settings
+from mcp_example.config.settings import load_settings
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +37,7 @@ def oauth_env(tmp_path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         "AUTH_MODE": "oauth",
         "FASTMCP_JWT_SIGNING_KEY": "0123456789abcdef0123456789abcdef",
         "MCP_OAUTH_STORAGE_DIR": str(tmp_path / "oauth"),
-        "MCP_OAUTH_STORAGE_ENCRYPTION_KEY": "removed-test-key",
+        "MCP_OAUTH_STORAGE_ENCRYPTION_KEY": Fernet.generate_key().decode(),
     }
     for key, value in env.items():
         monkeypatch.setenv(key, value)

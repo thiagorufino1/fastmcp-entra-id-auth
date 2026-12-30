@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from app.auth.checks import require_roles
+from mcp_example.auth.checks import require_roles
 
 
 @dataclass

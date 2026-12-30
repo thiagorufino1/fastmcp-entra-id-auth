@@ -45,9 +45,7 @@ Thumbs.db
 # Local docs and operations only
 tests/
 docs/
-scripts/
 .github/
-requirements-dev.txt
 
 # Logs
 *.log

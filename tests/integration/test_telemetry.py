@@ -9,7 +9,7 @@ from threading import Thread
 
 import pytest
 
-from app.telemetry import configure
+from mcp_example.observability.telemetry import configure
 
 
 def test_unsafe_endpoint_rejected(monkeypatch):
@@ -55,7 +55,8 @@ def test_otlp_round_trip():
                 [
                     sys.executable,
                     "-c",
-                    "from app.logging_config import configure_logging; configure_logging(); "
+                    "from mcp_example.observability.logging_config import configure_logging; "
+                    "configure_logging(); "
                     "from tests.integration.test_transport import test_http_protocol; "
                     "from pytest import MonkeyPatch; test_http_protocol({},MonkeyPatch())",
                 ],
@@ -80,7 +81,7 @@ def test_otlp_round_trip():
     ]
     calls = [e for e in logs if e["event"] == "mcp.tool.call.success"]
     assert len(calls) == 4
-    assert any(e["event"] == "mcp.tool.call.error" and e["tool"] == "divisao" for e in logs)
+    assert any(e["event"] == "mcp.tool.call.error" and e["tool"] == "divide" for e in logs)
     assert any(e.get("decision") == "allow" for e in logs)
     assert any(e.get("status") == 401 for e in logs)
     spans = [
@@ -95,7 +96,7 @@ def test_otlp_round_trip():
         assert call["oid"] == "test-user-oid"
         assert call["client_reported_name"] == "local"
         assert "arguments" not in call
-        assert "resultado" not in call
+        assert "result" not in call
         trace = [s for s in spans if s.trace_id.hex() == call["trace_id"]]
         assert any(s.name == "mcp.auth.jwt" for s in trace)
         assert any(s.name == "HTTP POST" for s in trace)
@@ -129,7 +130,7 @@ async def test_downstream_and_storage_do_not_record_payloads():
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    from app.telemetry import ObservedStore, current, downstream, span
+    from mcp_example.observability.telemetry import ObservedStore, current, downstream, span
 
     provider = TracerProvider(shutdown_on_exit=False)
     sink = InMemorySpanExporter()
@@ -141,7 +142,7 @@ async def test_downstream_and_storage_do_not_record_payloads():
     )
     token = current.set(sdk)
     try:
-        with span("tools/call soma") as parent:
+        with span("tools/call add") as parent:
             with downstream("inventory", "read") as headers:
                 assert set(headers) == {"traceparent"}
                 assert headers["traceparent"].split("-")[1] == format(

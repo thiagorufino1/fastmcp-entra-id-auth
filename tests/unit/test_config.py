@@ -4,8 +4,8 @@ import dataclasses
 
 import pytest
 
-from app.config import (
-    ALLOWED_ROLES,
+from mcp_example.auth.policy import ALLOWED_ROLES
+from mcp_example.config.settings import (
     DEFAULT_AUTH_MODE,
     DEFAULT_BASE_URL,
     Settings,
@@ -107,8 +107,8 @@ class TestLoadSettings:
 
     def test_default_base_url(self, monkeypatch):
         _clear_env(monkeypatch)
-        monkeypatch.setenv("AZURE_TENANT_ID", "tenant")
-        monkeypatch.setenv("AZURE_CLIENT_ID", "client")
+        monkeypatch.setenv("AZURE_TENANT_ID", "00000000-0000-0000-0000-000000000001")
+        monkeypatch.setenv("AZURE_CLIENT_ID", "00000000-0000-0000-0000-000000000002")
         assert load_settings().base_url == DEFAULT_BASE_URL
 
     def test_empty_base_url_falls_back_to_default(self, azure_env, monkeypatch):
