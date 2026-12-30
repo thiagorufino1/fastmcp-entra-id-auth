@@ -6,34 +6,28 @@ To investigate a tool call, find `mcp.tool.call.success` or `mcp.tool.call.error
 
 ## Local setup
 
-1. Install the complete profile in a clean virtual environment. It includes the AWS driver. The server only uses DynamoDB when explicitly configured. For telemetry without AWS, install `python -m pip install ".[telemetry]"` in a separate environment. That command resolves dependencies without the hashed lock.
+1. Install the telemetry profile.
 
    ```sh
-   python -m pip install --require-hashes -r requirements-observability.txt
-   python -m pip install --no-deps .
-   python -m pip check
+   uv sync --locked --no-dev --extra telemetry
    ```
 
-2. Start [OpenTelemetry Collector Contrib](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0) on the same loopback network as the server.
-
-   ```sh
-   otelcol-contrib --config infra/observability/collector-local.yaml
-   ```
+2. Start an [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) with an OTLP HTTP receiver on `127.0.0.1:4318`. Collector configuration belongs to your platform and is not part of this repository.
 
 3. In another terminal, select an [authentication profile](operations.md). The following PowerShell settings apply to the current shell and its child processes.
 
    ```powershell
    $env:OTEL_ENABLED = 'true'
    $env:MCP_ENVIRONMENT = 'local'
-   $env:OTEL_SERVICE_NAME = 'fastmcp-entra-id-auth'
+   $env:OTEL_SERVICE_NAME = 'mcp-example'
    $env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:4318'
    $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
    $env:OTEL_EXPORTER_OTLP_TIMEOUT = '5'
    $env:OTEL_METRIC_EXPORT_INTERVAL = '30000'
-   python -m app
+   uv run --no-sync python -m mcp_example
    ```
 
-4. Run `python scripts/verify_entra.py` in a third terminal for the [JWT lab registration](entra-validation.md). The local Collector shows batch totals. The server prints JSON. Wait at least one metric interval. To test without signing in, run `python -m pytest tests/integration/test_telemetry.py -q`. The test starts a private loopback OTLP receiver.
+4. Wait at least one metric interval. To test without signing in, run `python -m pytest tests/integration/test_telemetry.py -q`. The test starts a private loopback OTLP receiver.
 
 Keep `LOG_LEVEL=INFO` for success events and log-based dashboards. Set `OTEL_ENABLED=false` and restart to disable export. The server initializes the SDK during ASGI lifespan. Keep lifespan enabled. Private providers export logs, metrics, and traces using HTTP/protobuf. Only loopback endpoints may use plain HTTP. Check other agents for duplicate spans or accidental payload capture.
 
@@ -59,7 +53,7 @@ Keep `LOG_LEVEL=INFO` for success events and log-based dashboards. Set `OTEL_ENA
 Keep user IDs, session IDs, URLs, keys, and error messages out of metric labels. Use stable names for downstream operations and forward trace context only to trusted destinations. The receiving service must extract W3C Trace Context. This server starts a trace per request.
 
 ```python
-from app.telemetry import downstream
+from mcp_example.observability.telemetry import downstream
 
 with downstream("inventory", "read") as headers:
     response = await client.get(url, headers=headers)
@@ -72,34 +66,16 @@ The HTTP server writes one JSON event per line to stdout. The node agent must re
 
 Parse the container envelope and the embedded JSON so that `request_id` and `tool` are searchable fields. Check stream filters and the agent role. Find a request with `kubectl logs` and look for the same ID at the destination. Logs work with `OTEL_ENABLED=false`. Traces and metrics require the OTLP pipeline.
 
-## CloudWatch and X-Ray
+## Collector destinations
 
-Deploy the [CloudFormation template](../infra/observability/cloudwatch.yaml) once per environment. Review the managed policy before attaching it to the Collector role. The stack creates a log group, policy, dashboard, metric filters, and two alarms. Supply an existing SNS topic ARN in `NotificationTopic` for notifications. Without a topic, alarms only change state. Initial thresholds are three tool errors or ten HTTP 403 responses in five minutes. Tune these for the expected workload.
-
-For [collector-aws.yaml](../infra/observability/collector-aws.yaml), set `AWS_REGION` to the stack region, `MCP_LOG_GROUP` and `MCP_METRIC_NAMESPACE` to the stack outputs, and `MCP_LOG_STREAM` to a unique instance name. The Collector sends JSON events to CloudWatch Logs, EMF metrics to CloudWatch, and spans to X-Ray. Avoid forwarding the same events twice through awslogs or Fluent Bit. Duplicate events affect alarms.
-
-On ECS, run a sidecar in the same task with shared networking. Build the server image with `docker build --build-arg LOCKFILE=requirements-observability.txt -t mcp-otel .`.
-
-In [CloudWatch Logs Insights](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html), replace the placeholder with the response header value.
-
-```text
-fields @timestamp, event, tid, oid, tool, decision, reason, status, duration_ms, trace_id
-| filter request_id = "REQUEST_ID"
-| sort @timestamp asc
-```
-
-## Dynatrace
-
-Use [collector-dyn.yaml](../infra/observability/collector-dyn.yaml) for Dynatrace. Set `DT_OTLP_ENDPOINT` to the HTTPS [OTLP API](https://docs.dynatrace.com/latest/ingest/opentelemetry/otlp-api) base URL ending in `/api/v2/otlp` for SaaS. Inject `DT_API_TOKEN` from a vault. Limit its scopes to `logs.ingest`, `metrics.ingest`, and `openTelemetryTrace.ingest`. The Collector converts cumulative metrics to delta.
-
-The [dashboard template](../infra/observability/dynatrace.json) contains five DQL queries. Verify import in your tenant or copy the queries into dashboard tiles. Adapt service and environment filters to your OpenPipeline mapping. The queries assume the JSON body is in `content`. Create two [custom alerts](https://docs.dynatrace.com/latest/intelligence/anomaly-detection-app/configure-an-advanced-ad) using the separate blocks in [alerts.dql](../infra/observability/alerts.dql). The example thresholds use one-minute intervals. Connect notifications and test delivery in staging.
+Send OTLP to a Collector and configure exporters there (CloudWatch and X-Ray, Dynatrace, or another backend). Build the image with `docker build --build-arg PROFILE=observability -t mcp-otel .`. Inject destination tokens from a vault. Alert at least on `mcp.tool.errors`, `mcp.auth.failures`, and `mcp.auth.denied`. Do not forward the same events twice through both the container log agent and OTLP.
 
 ## Security, retention, and cost
 
 - Keep arguments, responses, credentials, and consent data out of exports. Review library logs, proxy logs, and stdout collection separately. Structured field filtering cannot sanitize arbitrary third-party text.
 - Treat IP addresses, IDs, and session hashes as personal data. Restrict access by role, separate operations from administration, audit changes, and protect retained records against unauthorized deletion.
-- The AWS log group defaults to 30 days of retention and survives stack deletion. Set equivalent retention in Dynatrace. Review charges for ingestion, storage, custom metrics, traces, dashboard queries, alarms, and notifications.
+- Set an explicit retention period on every destination. Review charges for ingestion, storage, custom metrics, traces, dashboard queries, alarms, and notifications.
 - Monitor Collector availability, queues, drops, and missing signals independently. In-memory batches can be lost. Error alarms cannot detect total loss of collection. Regulated audit workloads may require durable storage and immutable retention.
-- Before rollout, run `otelcol-contrib validate --config PATH`, check ingestion, simulate failures, and confirm alert delivery and recovery. Local validation used Collector 0.167.0.
+- Before rollout, validate the Collector configuration, check ingestion, simulate failures, and confirm alert delivery and recovery.
 
-Refresh the combined profile with `uv pip compile pyproject.toml --extra telemetry --extra aws --python-version 3.11 --universal --generate-hashes --no-header -o requirements-observability.txt`. Repeat tests and dependency audits. See [FastMCP telemetry](https://gofastmcp.com/docs/servers/telemetry) and [Collector configuration](https://opentelemetry.io/docs/collector/configuration/).
+See [FastMCP telemetry](https://gofastmcp.com/docs/servers/telemetry) and [Collector configuration](https://opentelemetry.io/docs/collector/configuration/).

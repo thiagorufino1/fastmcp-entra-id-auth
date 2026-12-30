@@ -14,8 +14,9 @@ the original to `Superseded by ADR-XXXX`.
 | [0001](0001-dual-auth-modes-jwt-and-oauth-proxy.md) | Dual authentication modes (JWT verifier and OAuth proxy) | Accepted |
 | [0002](0002-app-roles-over-oauth-scopes.md) | Use App Roles instead of OAuth scopes for authorization | Accepted |
 | [0003](0003-structlog-for-observability.md) | Use structlog with JSON output for observability | Accepted |
-| [0004](0004-powershell-for-entra-provisioning.md) | Use PowerShell scripts (not Terraform) for Entra provisioning | Accepted |
+| [0004](0004-powershell-for-entra-provisioning.md) | Use PowerShell scripts (not Terraform) for Entra provisioning | Superseded by ADR-0006 |
 | [0005](0005-reference-server-with-explicit-tool-registration.md) | Keep the server as a reference implementation with explicit tool registration | Accepted |
+| [0006](0006-provisioning-outside-this-repository.md) | Keep provisioning and infrastructure outside this repository | Accepted |
 
 ## Template
 

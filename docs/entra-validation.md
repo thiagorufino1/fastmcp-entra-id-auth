@@ -12,12 +12,7 @@ The OAuth test used in-memory storage, the Web callback `http://localhost:8000/a
 
 After the initial test, a single security group assignment replaced the direct user assignment. The JWT test passed again without the `groups` claim. The MCP server relies on signed App Roles. Verify assignment sources in Entra.
 
-## Repeat the JWT smoke test
-
-1. Follow the [operations guide](operations.md) to install the package. Use the same Python environment in both terminals. Set the directory and client GUIDs, `AUTH_MODE=jwt`, and `MCP_BASE_URL=http://localhost:8000` in the local `.env`. Keep tokens out of the file.
-2. Run `python -m app` from the repository root. Confirm that your server owns port 8000.
-3. In another terminal, run `python scripts/verify_entra.py`. Verify the application identity in the Microsoft sign-in window. The script uses the lab registration as a public client and checks the exact tool inventory and all four results. The access token stays in memory.
-4. Stop the server with Ctrl+C. The registration remains in Entra until explicitly removed. When retiring the lab, verify the tenant and object IDs, remove only the temporary application, confirm service principal removal, and separately review the temporary group. Retire the local profile. Avoid using broad teardown automation for this lab.
+This record predates the move to the `mcp_example` package. Repeat both sign-in flows in staging before release.
 
 ## Security review
 
@@ -32,7 +27,7 @@ This review follows the [OWASP MCP Top 10 for 2025](https://owasp.org/www-projec
 | MCP05 · Command injection | The tools use integer inputs and local arithmetic. | Limit request size, duration, and concurrency. Keep tool arguments away from shells. |
 | MCP06 · Prompt injection | Current tools return structured numbers. | Treat external text as untrusted and require confirmation for sensitive actions. |
 | MCP07 · Authentication and authorization | Two live flows and local rejection tests for invalid issuer, audience, tenant, scope, and roles. | Test revocation and key rotation. Never forward MCP bearer tokens to other APIs. |
-| MCP08 · Audit and telemetry | No UPN, arguments, or results in application audit events. Session IDs are hashed. Uvicorn access logging is disabled to keep authorization codes out of URL logs. | Restrict access and retention. Check SDK and proxy logs separately. |
+| MCP08 · Audit and telemetry | No UPN, arguments, or results in application audit events. Resource reads and prompt retrieval are audited. Session IDs are hashed. Uvicorn access logging is disabled to keep authorization codes out of URL logs. | Restrict access and retention. Check SDK and proxy logs separately. |
 | MCP09 · Unmanaged servers | Loopback development binding and a dedicated test registration. | Track deployments, owners, and retirement dates. |
 | MCP10 · Excessive context | Responses contain operands and results only. | Verify isolation between users, sessions, and concurrent replicas before sharing state. |
 
