@@ -7,11 +7,21 @@ Para o histórico de decisões individuais, ver [`adr/`](adr/).
 ## Princípios
 
 - **Previsibilidade acima de conveniência**: registro explícito de tools, sem auto-discovery em produção.
-- **Segurança por padrão**: modo `jwt` é o default, secrets nunca vão para stdout, `TRUST_PROXY_HEADERS=false`.
+- **Segurança por padrão**: modo `oauth` é o default, secrets nunca vão para stdout, `TRUST_PROXY_HEADERS=false`.
 - **Fronteiras operacionais claras**: `auth`, `middleware`, `tools` e `config` são pacotes independentes. Um deles pode ser substituído sem mexer nos outros.
 - **Falhar cedo**: `Settings` valida no boot. Ausência de variável obrigatória aborta o processo.
 - **Logs de auditoria, não de depuração**: eventos têm nome estável (`auth.token.rejected`, `mcp.tool.call.success`) e nunca incluem payloads.
-- **Estado OAuth persistente**: no modo `oauth`, o `client_storage` deve ficar em volume durável para manter a sessão entre reinícios.
+- **Estado OAuth** — memória por padrão em processo único. Para persistir, selecione `file` ou o adaptador experimental `dynamodb`.
+
+## Responsabilidades
+
+O protocolo define o comportamento na comunicação. A organização interna abaixo é uma escolha do projeto.
+
+- `server.py` compõe a aplicação e gerencia o ciclo de vida dos recursos.
+- `middleware/endpoint.py` valida Host, Origin e HTTPS. `correlation.py` cobre a entrada HTTP e `audit.py` registra operações MCP.
+- `auth/verifier.py` integra os provedores. `auth/policy.py` valida o contexto delegado e interpreta roles. `auth/checks.py` aplica a autorização por ferramenta. O Entra gerencia os grupos.
+- `auth/oauth_storage.py` seleciona o backend de estado. `telemetry.py` define a instrumentação e `otel_sdk.py` carrega exportadores opcionais.
+- `tools/` contém funções de negócio com registro explícito. `infra/` reúne os modelos de implantação. Os testes ficam fora do pacote instalado.
 
 ## Diagrama de componentes
 
@@ -34,7 +44,7 @@ flowchart LR
 
     Cfg[(Settings<br/>config.py)] --> Auth
     Cfg --> C
-    Cfg --> Store[(OAuth client_storage<br/>FileTreeStore + Fernet)]
+    Cfg --> Store[(OAuth client_storage<br/>memory / file / dynamodb)]
     Log[(structlog pipeline<br/>logging_config.py)]
     F --> FastMCP
 
