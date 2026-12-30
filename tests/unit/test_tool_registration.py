@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from mcp_example.server import create_mcp
-from mcp_example.tools import divisao, multiplicacao, register_tools, soma, subtracao
+from mcp_example.tools import add, divide, multiply, register_tools, subtract
 
 
 class _FakeMcp:
@@ -14,29 +14,29 @@ class _FakeMcp:
 
 class TestToolRegistration:
     def test_exports_expected_tools(self):
-        assert callable(soma)
-        assert callable(subtracao)
-        assert callable(multiplicacao)
-        assert callable(divisao)
+        assert callable(add)
+        assert callable(subtract)
+        assert callable(multiply)
+        assert callable(divide)
 
     def test_register_tools_is_explicit(self):
         mcp = _FakeMcp()
         register_tools(mcp)
         assert [tool.__name__ for tool in mcp.added] == [
-            "soma",
-            "subtracao",
-            "multiplicacao",
-            "divisao",
+            "add",
+            "subtract",
+            "multiply",
+            "divide",
         ]
 
     def test_register_tools_only_adds_known_tools(self):
         mcp = _FakeMcp()
         register_tools(mcp)
         assert {tool.__name__ for tool in mcp.added} == {
-            "soma",
-            "subtracao",
-            "multiplicacao",
-            "divisao",
+            "add",
+            "subtract",
+            "multiply",
+            "divide",
         }
 
 
@@ -50,4 +50,4 @@ async def test_tools_are_self_describing(azure_env):
         assert tool.annotations.open_world_hint is False
         for name in ("a", "b"):
             assert tool.input_schema["properties"][name]["description"]
-        assert set(tool.output_schema["required"]) == {"a", "b", "resultado"}
+        assert set(tool.output_schema["required"]) == {"a", "b", "result"}

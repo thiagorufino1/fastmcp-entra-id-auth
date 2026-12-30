@@ -11,4 +11,4 @@ def register(mcp: FastMCP) -> None:
         auth=require_roles(*ALLOWED_ROLES),
     )
     def explain_calculation() -> str:
-        return "Use soma to add 6 and 2. Explain the result step by step."
+        return "Use the add tool to add 6 and 2. Explain the result step by step."

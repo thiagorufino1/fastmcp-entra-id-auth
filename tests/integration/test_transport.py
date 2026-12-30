@@ -87,23 +87,23 @@ def test_http_protocol(azure_env, monkeypatch):
         tools = rpc("tools/list", {}, 2)["tools"]
         assert len(tools) == 4
         for i, (name, expected) in enumerate(
-            {"soma": 8, "subtracao": 4, "multiplicacao": 12, "divisao": 3}.items(), 3
+            {"add": 8, "subtract": 4, "multiply": 12, "divide": 3}.items(), 3
         ):
             result = rpc("tools/call", {"name": name, "arguments": {"a": 6, "b": 2}}, i)
-            assert result["structuredContent"]["resultado"] == expected
-        invalid = rpc("tools/call", {"name": "divisao", "arguments": {"a": 6, "b": 0}}, 7)
+            assert result["structuredContent"]["result"] == expected
+        invalid = rpc("tools/call", {"name": "divide", "arguments": {"a": 6, "b": 0}}, 7)
         assert invalid["isError"] is True
         assert {"tools", "resources", "prompts"} <= init["capabilities"].keys()
         name = "explain_calculation"
         assert name in [p["name"] for p in rpc("prompts/list", {}, 8)["prompts"]]
         message = rpc("prompts/get", {"name": name}, 9)["messages"][0]
         assert message["role"] == "user"
-        assert "soma" in message["content"]["text"]
+        assert "add" in message["content"]["text"]
         uri = "reference://arithmetic/operations"
         assert uri in [r["uri"] for r in rpc("resources/list", {}, 10)["resources"]]
         content = rpc("resources/read", {"uri": uri}, 11)["contents"][0]
         assert content["mimeType"] == "text/plain"
-        assert "divisao" in content["text"]
+        assert "divide" in content["text"]
 
 
 def test_oauth_discovery(oauth_env, monkeypatch):

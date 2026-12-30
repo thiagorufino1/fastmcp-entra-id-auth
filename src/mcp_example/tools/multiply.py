@@ -5,16 +5,16 @@ from fastmcp.tools import tool
 from .common import AUTHORIZED, READ_ONLY
 
 
-class MultiplicacaoResult(TypedDict):
+class MultiplyResult(TypedDict):
     a: int
     b: int
-    resultado: int
+    result: int
 
 
-@tool(name="multiplicacao", title="Multiplication", annotations=READ_ONLY, auth=AUTHORIZED)
-def multiplicacao(
+@tool(name="multiply", title="Multiplication", annotations=READ_ONLY, auth=AUTHORIZED)
+def multiply(
     a: Annotated[int, "First factor."],
     b: Annotated[int, "Second factor."],
-) -> MultiplicacaoResult:
+) -> MultiplyResult:
     """Multiply two integers and return the operands and the product."""
-    return {"a": a, "b": b, "resultado": a * b}
+    return {"a": a, "b": b, "result": a * b}

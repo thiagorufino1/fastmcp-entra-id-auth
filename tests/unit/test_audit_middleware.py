@@ -62,7 +62,7 @@ class TestAuditMiddleware:
         )
         middleware = AuditMiddleware()
         ctx = _FakeContext(
-            message=_FakeMessage(name="soma"),
+            message=_FakeMessage(name="add"),
             fastmcp_context=_FakeFastMCPContext(session_id="session-1"),
         )
 
@@ -77,7 +77,7 @@ class TestAuditMiddleware:
         assert "mcp.tool.call.start" in event_names
         assert "mcp.tool.call.success" in event_names
         success = next(e for e in events if e["event"] == "mcp.tool.call.success")
-        assert success["tool"] == "soma"
+        assert success["tool"] == "add"
         assert success["subject"] == "user-1"
         assert "upn" not in success
         assert success["oid"] == "oid-1"
@@ -125,7 +125,7 @@ class TestAuditMiddleware:
         patch_token(None)
         middleware = AuditMiddleware()
         ctx = _FakeContext(
-            message=_FakeMessage(name="soma"),
+            message=_FakeMessage(name="add"),
             fastmcp_context=_FakeFastMCPContext(session_id="session-3"),
         )
 
@@ -148,7 +148,7 @@ class TestAuditMiddleware:
         patch_token(_FakeToken(claims={"oid": "object-id-9"}))
         middleware = AuditMiddleware()
         ctx = _FakeContext(
-            message=_FakeMessage(name="soma"),
+            message=_FakeMessage(name="add"),
             fastmcp_context=_FakeFastMCPContext(session_id="session-4"),
         )
 
@@ -201,7 +201,7 @@ class TestAuditMiddleware:
         patch_token(_FakeToken(claims={"sub": "user-4", "roles": ["mcp-trc-read"]}))
         middleware = AuditMiddleware()
         ctx = _FakeContext(
-            message=_FakeMessage(name="soma"),
+            message=_FakeMessage(name="add"),
             fastmcp_context=_FakeFastMCPContext(session_id="session-6"),
         )
         secret_args = {"password": "should-never-leak"}

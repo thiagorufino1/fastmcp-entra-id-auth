@@ -81,7 +81,7 @@ def test_otlp_round_trip():
     ]
     calls = [e for e in logs if e["event"] == "mcp.tool.call.success"]
     assert len(calls) == 4
-    assert any(e["event"] == "mcp.tool.call.error" and e["tool"] == "divisao" for e in logs)
+    assert any(e["event"] == "mcp.tool.call.error" and e["tool"] == "divide" for e in logs)
     assert any(e.get("decision") == "allow" for e in logs)
     assert any(e.get("status") == 401 for e in logs)
     spans = [
@@ -96,7 +96,7 @@ def test_otlp_round_trip():
         assert call["oid"] == "test-user-oid"
         assert call["client_reported_name"] == "local"
         assert "arguments" not in call
-        assert "resultado" not in call
+        assert "result" not in call
         trace = [s for s in spans if s.trace_id.hex() == call["trace_id"]]
         assert any(s.name == "mcp.auth.jwt" for s in trace)
         assert any(s.name == "HTTP POST" for s in trace)
@@ -142,7 +142,7 @@ async def test_downstream_and_storage_do_not_record_payloads():
     )
     token = current.set(sdk)
     try:
-        with span("tools/call soma") as parent:
+        with span("tools/call add") as parent:
             with downstream("inventory", "read") as headers:
                 assert set(headers) == {"traceparent"}
                 assert headers["traceparent"].split("-")[1] == format(
