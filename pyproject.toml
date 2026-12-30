@@ -48,6 +48,8 @@ tests = [
     "httpx2>=2.5",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "pytest-cov>=6",
+    "coverage>=7.10",
 ]
 lint = [
     "ruff>=0.8",
@@ -152,3 +154,13 @@ filterwarnings = [
     "ignore::DeprecationWarning:pydantic.*",
     "ignore::DeprecationWarning:mcp.*",
 ]
+
+[tool.coverage.run]
+source = ["mcp_example"]
+branch = true
+# Several tests start the server in a child process; measure those too.
+patch = ["subprocess"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
