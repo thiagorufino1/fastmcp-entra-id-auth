@@ -1,6 +1,5 @@
 # Secrets and local settings
-.env
-.env.*
+.env*
 !.env.example
 *.pem
 *.key
