@@ -177,13 +177,13 @@ function Set-McpAccessAsUserScope {
         $scopeId = [System.Guid]::NewGuid().ToString()
         $api.oauth2PermissionScopes = @(
             @($currentScopes) + @(@{
-                adminConsentDescription = 'Acessar mcp-lab como o usuario autenticado'
-                adminConsentDisplayName = 'Acessar mcp-lab'
+                adminConsentDescription = 'Access mcp-lab as the signed-in user'
+                adminConsentDisplayName = 'Access mcp-lab'
                 id                      = $scopeId
                 isEnabled               = $true
                 type                    = 'User'
-                userConsentDescription  = 'Acessar mcp-lab em seu nome'
-                userConsentDisplayName  = 'Acessar mcp-lab'
+                userConsentDescription  = 'Access mcp-lab on your behalf'
+                userConsentDisplayName  = 'Access mcp-lab'
                 value                   = 'access_as_user'
             })
         )

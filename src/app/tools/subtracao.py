@@ -12,12 +12,12 @@ def _subtracao(a: int, b: int) -> dict:
 subtracao: Tool = Tool.from_function(
     _subtracao,
     name="subtracao",
-    title="Subtração",
+    title="Subtraction",
     description=(
         "Subtract the second number from the first and return the operands plus the result."
     ),
     annotations=ToolAnnotations(
-        title="Subtração",
+        title="Subtraction",
         read_only_hint=True,
         destructive_hint=False,
         idempotent_hint=True,

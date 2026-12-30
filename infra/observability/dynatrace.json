@@ -4,31 +4,31 @@
   "tiles": {
     "0": {
       "type": "data",
-      "title": "Chamadas por ferramenta",
+      "title": "Calls by tool",
       "query": "fetch logs\n| filter service.name == \"fastmcp-entra-id-auth\"\n| parse content, \"JSON:record\"\n| filter record[event] == \"mcp.tool.call.start\"\n| makeTimeseries calls = count(), by:{record[tool]}, interval:5m",
       "visualization": "lineChart"
     },
     "1": {
       "type": "data",
-      "title": "Latência p95 em ms",
+      "title": "P95 latency (ms)",
       "query": "fetch logs\n| filter service.name == \"fastmcp-entra-id-auth\"\n| parse content, \"JSON:record\"\n| filter record[event] == \"mcp.tool.call.success\"\n| fieldsAdd latency = toDouble(record[duration_ms])\n| makeTimeseries p95 = percentile(latency, 95), by:{record[tool]}, interval:5m",
       "visualization": "lineChart"
     },
     "2": {
       "type": "data",
-      "title": "Falhas de execução",
+      "title": "Tool execution failures",
       "query": "fetch logs\n| filter service.name == \"fastmcp-entra-id-auth\"\n| parse content, \"JSON:record\"\n| filter record[event] == \"mcp.tool.call.error\"\n| makeTimeseries failures = count(default:0), interval:5m",
       "visualization": "lineChart"
     },
     "3": {
       "type": "data",
-      "title": "Acesso proibido",
+      "title": "Forbidden requests",
       "query": "fetch logs\n| filter service.name == \"fastmcp-entra-id-auth\"\n| parse content, \"JSON:record\"\n| filter record[event] == \"mcp.http.completed\" and record[status] == 403\n| makeTimeseries denied = count(default:0), interval:5m",
       "visualization": "lineChart"
     },
     "4": {
       "type": "data",
-      "title": "Auditoria",
+      "title": "Audit trail",
       "query": "fetch logs\n| filter service.name == \"fastmcp-entra-id-auth\"\n| parse content, \"JSON:record\"\n| filter in(record[event], \"mcp.tool.call.success\", \"mcp.tool.call.error\")\n| fields timestamp, record[tool], record[tid], record[oid], record[entra_client_id], record[client_reported_name], record[duration_ms], record[trace_id], record[request_id]\n| sort timestamp desc\n| limit 50",
       "visualization": "table"
     }

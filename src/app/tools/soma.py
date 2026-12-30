@@ -12,10 +12,10 @@ def _soma(a: int, b: int) -> dict:
 soma: Tool = Tool.from_function(
     _soma,
     name="soma",
-    title="Soma",
+    title="Addition",
     description="Add two numbers and return the operands plus the result.",
     annotations=ToolAnnotations(
-        title="Soma",
+        title="Addition",
         read_only_hint=True,
         destructive_hint=False,
         idempotent_hint=True,
