@@ -306,7 +306,7 @@ All settings are environment variables. [.env.example](.env.example) describes e
 
 - `memory` loses sessions on restart.
 - Run a **single instance**. Sharing OAuth state alone does not guarantee HTTP session continuity across replicas.
-- For `dynamodb`, create the table yourself: partition key `collection` and sort key `key` (both strings), with TTL on `ttl`. Give the workload role only `dynamodb:DescribeTable`, `GetItem`, `PutItem` and `DeleteItem`, on that table.
+- For `dynamodb`, create the table yourself: partition key `collection` and sort key `key` (both strings), with TTL on `ttl`. Give the workload role only `dynamodb:DescribeTable`, `DescribeTimeToLive`, `GetItem`, `PutItem` and `DeleteItem`, on that table.
 
 ### HTTP server
 
