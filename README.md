@@ -299,14 +299,14 @@ All settings are environment variables. [.env.example](.env.example) describes e
 
 | Variable | Default or requirement |
 |---|---|
-| `MCP_OAUTH_STORAGE_BACKEND` | `memory` (default), `file` or `dynamodb` (experimental) |
+| `MCP_OAUTH_STORAGE_BACKEND` | `memory` (default), `file` or `dynamodb` |
 | `MCP_OAUTH_STORAGE_ENCRYPTION_KEY` | Fernet key, required for `file` and `dynamodb` |
 | `MCP_OAUTH_STORAGE_DIR` | Directory for `file`. `/data/oauth` in Docker |
 | `MCP_OAUTH_DYNAMODB_TABLE`, `AWS_REGION` | Required for `dynamodb` |
 
 - `memory` loses sessions on restart.
 - Run a **single instance**. Sharing OAuth state alone does not guarantee HTTP session continuity across replicas.
-- For `dynamodb`, create the table yourself: partition key `collection` and sort key `key` (both strings), with TTL on `ttl`. Give the workload role access to that table only.
+- For `dynamodb`, create the table yourself: partition key `collection` and sort key `key` (both strings), with TTL on `ttl`. Give the workload role only `dynamodb:DescribeTable`, `GetItem`, `PutItem` and `DeleteItem`, on that table.
 
 ### HTTP server
 
