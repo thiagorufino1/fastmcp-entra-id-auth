@@ -10,6 +10,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-0078D4" alt="License"></a>
 </p>
 
+<p align="center">
+  <img src="assets/social-preview.png" alt="MCP server with Microsoft Entra ID: sign in, authorize by App Role, run the tool" width="100%">
+</p>
+
 This Python reference server shows how to authenticate Model Context Protocol (MCP) clients with **Microsoft Entra ID** using **FastMCP**, authorize individual tools with App Roles, and trace requests from the HTTP endpoint to tool execution.
 
 This repository is an **example for the community**. The arithmetic tools and the `mcp-trc-read` and `mcp-trc-admin` App Roles are only illustrative: replace them with your own before real use.
