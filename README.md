@@ -416,7 +416,16 @@ The image runs as a non-root user (UID 10001). Use `GET /health` for liveness an
 2. Register `<MCP_BASE_URL>/auth/callback` in Entra.
 3. List the client callbacks in `MCP_OAUTH_REDIRECT_URIS`.
 4. Inject secrets from a secret manager.
-5. Limit the request rate in your gateway. The server only limits `/register`, which needs no sign-in: 16 KiB per registration, and 10 per minute per address (60 in total, both configurable) on each instance. This slows abuse but does not stop it: the `memory` store keeps 10,000 clients and then evicts, so a long attack can force real clients to register again. The `file` and `dynamodb` stores have no such cap.
+5. Limit the request rate in your gateway.
+6. If only your network should reach the server, restrict source IPs at the load balancer or firewall. The server does not filter by IP. Cloud-hosted MCP clients connect from outside your network.
+
+#### Registration limits
+
+`/register` is where an MCP client registers itself before sign-in (`oauth` mode), so it needs no token. The server caps it at 16 KiB per registration and, per minute on each instance, 10 per address and 60 in total. Both rates are configurable.
+
+This slows abuse but does not stop it. The `memory` store keeps 10,000 clients and then evicts, so a long attack can force real clients to register again. The `file` and `dynamodb` stores have no such cap.
+
+Behind a proxy, set `TRUST_PROXY_HEADERS` and `MCP_TRUSTED_PROXIES`, or every client counts as the same address.
 
 ---
 
