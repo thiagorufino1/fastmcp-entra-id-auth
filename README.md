@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/social-preview.png" alt="MCP server with Microsoft Entra ID: sign in, authorize by App Role, run the tool" width="100%">
+</p>
+
 # FastMCP with Microsoft Entra ID
 
 <p align="center">
@@ -8,10 +12,6 @@
   <img src="https://img.shields.io/badge/MCP%20spec-2026--07--28-0078D4" alt="MCP specification">
   <img src="https://img.shields.io/badge/Auth-Microsoft%20Entra%20ID-0078D4" alt="Microsoft Entra ID">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-0078D4" alt="License"></a>
-</p>
-
-<p align="center">
-  <img src="assets/social-preview.png" alt="MCP server with Microsoft Entra ID: sign in, authorize by App Role, run the tool" width="100%">
 </p>
 
 This Python reference server shows how to authenticate Model Context Protocol (MCP) clients with **Microsoft Entra ID** using **FastMCP**, authorize individual tools with App Roles, and trace requests from the HTTP endpoint to tool execution.
