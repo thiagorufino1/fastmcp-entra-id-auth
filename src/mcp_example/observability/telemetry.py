@@ -15,7 +15,7 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 try:
     VERSION = version("mcp-example")
 except PackageNotFoundError:
-    VERSION = "0.1.0"
+    VERSION = "0.1.1"
 
 current: ContextVar[Any] = ContextVar("mcp_telemetry", default=None)
 _tools: set[str] = set()
