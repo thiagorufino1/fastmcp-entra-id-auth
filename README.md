@@ -270,7 +270,7 @@ The expected v2 issuer is `https://login.microsoftonline.com/<tenant-id>/v2.0`. 
 | Invalid signature, expiry, issuer, or audience | Reject token | `auth.token.invalid` or `auth.oauth.rejected` |
 | Missing delegated scope or approved role | Reject access | `auth.token.rejected` or `auth.oauth.rejected` |
 | Insufficient permission for a specific tool | Hide from discovery and deny execution | `auth.role.check` |
-| Invalid Host, Origin, or public transport | HTTP 403 | `mcp.http.completed` |
+| Invalid Host or Origin | HTTP 403 | `mcp.http.completed` |
 | Missing required OAuth keys | Fail startup with configuration error | Startup diagnostics |
 
 ---
@@ -288,8 +288,6 @@ All settings are environment variables. [.env.example](.env.example) describes e
 | `AZURE_CLIENT_SECRET` | Required for `oauth` |
 | `FASTMCP_JWT_SIGNING_KEY` | Required for `oauth`. At least 32 characters |
 | `MCP_OAUTH_REDIRECT_URIS` | Comma-separated client callbacks. Required for a published `oauth` server |
-| `MCP_REGISTER_LIMIT_PER_IP` | `10` client registrations per minute per address |
-| `MCP_REGISTER_LIMIT_TOTAL` | `60` client registrations per minute in total |
 
 ### OAuth state storage
 
@@ -416,16 +414,10 @@ The image runs as a non-root user (UID 10001). Use `GET /health` for liveness an
 2. Register `<MCP_BASE_URL>/auth/callback` in Entra.
 3. List the client callbacks in `MCP_OAUTH_REDIRECT_URIS`.
 4. Inject secrets from a secret manager.
-5. Limit the request rate in your gateway.
+5. Terminate HTTPS in front of the server (your hosting platform or a reverse proxy). The server itself speaks HTTP and does not check it.
 6. If only your network should reach the server, restrict source IPs at the load balancer or firewall. The server does not filter by IP. Cloud-hosted MCP clients connect from outside your network.
 
-#### Registration limits
-
-`/register` is where an MCP client registers itself before sign-in (`oauth` mode), so it needs no token. The server caps it at 16 KiB per registration and, per minute on each instance, 10 per address and 60 in total. Both rates are configurable.
-
-This slows abuse but does not stop it. The `memory` store keeps 10,000 clients and then evicts, so a long attack can force real clients to register again. The `file` and `dynamodb` stores have no such cap.
-
-Behind a proxy, set `TRUST_PROXY_HEADERS` and `MCP_TRUSTED_PROXIES`, or every client counts as the same address.
+The server has **no rate limit**. Set one in your gateway, especially on `/register`, which MCP clients call before sign-in and therefore needs no token. The server only caps each registration at 16 KiB.
 
 ---
 

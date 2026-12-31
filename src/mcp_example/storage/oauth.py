@@ -14,7 +14,7 @@ from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 
 # The memory store evicts entries beyond this. Anyone can register a client, so
-# /register is rate limited to slow down attempts to push real clients out.
+# limit the request rate to /register in front of the server.
 _MEMORY_MAX_ENTRIES = 10_000
 
 

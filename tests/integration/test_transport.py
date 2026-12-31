@@ -130,16 +130,11 @@ def test_invalid_settings(oauth_env, monkeypatch, key, value):
         load_settings()
 
 
-@pytest.mark.parametrize(("source", "expected"), [("192.0.2.5", 401), ("198.51.100.3", 403)])
-def test_only_trusted_peer_can_report_tls(azure_env, monkeypatch, source, expected):
+def test_published_server_works_behind_a_tls_proxy(azure_env, monkeypatch):
+    """The proxy ends TLS and forwards plain HTTP. No extra setting is needed."""
     monkeypatch.setenv("MCP_BASE_URL", "https://mcp.example.org")
-    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
-    monkeypatch.setenv("MCP_TRUSTED_PROXIES", "192.0.2.5")
-    with TestClient(
-        create_http_app(), base_url="http://mcp.example.org", client=(source, 1234)
-    ) as client:
-        assert client.post("/mcp").status_code == 403
-        assert client.post("/mcp", headers={"X-Forwarded-Proto": "https"}).status_code == expected
+    with TestClient(create_http_app(), base_url="http://mcp.example.org") as client:
+        assert client.post("/mcp").status_code == 401
 
 
 async def test_oauth_enforces_upstream_identity(oauth_env, monkeypatch):

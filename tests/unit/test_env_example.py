@@ -9,7 +9,7 @@ from mcp_example.config.settings import load_settings
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / ".env.example"
-_READS = re.compile(r'(?:getenv|_env|_env_bool|_env_limit)\(\s*"([A-Z][A-Z0-9_]+)"')
+_READS = re.compile(r'(?:getenv|_env|_env_bool)\(\s*"([A-Z][A-Z0-9_]+)"')
 
 
 def test_every_variable_read_by_the_server_is_documented():

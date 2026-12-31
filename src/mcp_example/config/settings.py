@@ -30,8 +30,6 @@ class Settings:
     oauth_jwt_signing_key: str = ""
     oauth_storage_dir: str = DEFAULT_OAUTH_STORAGE_DIR
     oauth_storage_encryption_key: str = ""
-    register_limit_per_ip: int = 10
-    register_limit_total: int = 60
 
 
 def _env(name: str) -> str:
@@ -51,15 +49,6 @@ def _env_bool(name: str, default: bool = False) -> bool:
     if normalized in {"0", "false", "no", "off"}:
         return False
     raise ValueError(f"{name} must be a boolean value")
-
-
-def _env_limit(name: str, default: int) -> int:
-    raw = os.getenv(name, "").strip()
-    if not raw:
-        return default
-    if not raw.isdecimal() or int(raw) < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return int(raw)
 
 
 def _guid(name: str, value: str) -> str:
@@ -127,7 +116,5 @@ def load_settings() -> Settings:
         oauth_jwt_signing_key=os.getenv("FASTMCP_JWT_SIGNING_KEY", "").strip(),
         oauth_storage_dir=os.getenv("MCP_OAUTH_STORAGE_DIR", DEFAULT_OAUTH_STORAGE_DIR).strip()
         or DEFAULT_OAUTH_STORAGE_DIR,
-        register_limit_per_ip=_env_limit("MCP_REGISTER_LIMIT_PER_IP", 10),
-        register_limit_total=_env_limit("MCP_REGISTER_LIMIT_TOTAL", 60),
         oauth_storage_encryption_key=os.getenv("MCP_OAUTH_STORAGE_ENCRYPTION_KEY", "").strip(),
     )
