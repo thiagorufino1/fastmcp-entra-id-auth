@@ -76,7 +76,6 @@ The server signs the user in on behalf of the MCP client.
 2. **Redirect URI**: `http://localhost:8000/auth/callback`. For a published server, use `<MCP_BASE_URL>/auth/callback`.
 3. Open **Certificates & secrets > New client secret**.
 4. Copy the **Value** column (not the Secret ID) into `AZURE_CLIENT_SECRET`. It is shown only once.
-5. Set `FASTMCP_JWT_SIGNING_KEY` in `.env`. It does not come from Entra: generate it with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
 ### JWT mode
 
@@ -96,6 +95,12 @@ The MCP client signs the user in and sends the access token to the server. No se
 Role changes apply to new tokens only. Sign in again after changing them.
 
 ## 8. Check the result
+
+In OAuth mode, `.env` also needs `FASTMCP_JWT_SIGNING_KEY`. It does not come from Entra: it is the key this server uses to sign its own tokens. Generate it with:
+
+```sh
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
 Fill in the rest of `.env`, [start the server](../README.md#quick-start) and connect an MCP client to `http://localhost:8000/mcp`. After signing in, the client should list the four tools.
 
