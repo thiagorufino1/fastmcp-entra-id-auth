@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/thiagorufino1/fastmcp-entra-id-auth/actions/workflows/ci.yml"><img src="https://github.com/thiagorufino1/fastmcp-entra-id-auth/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-0078D4" alt="Python">
+  <img src="https://img.shields.io/badge/Python-3.13%20%7C%203.14%20%7C%203.15-0078D4" alt="Python">
   <img src="https://img.shields.io/badge/FastMCP-4.2.12-0078D4" alt="FastMCP">
   <img src="https://img.shields.io/badge/MCP%20SDK-2.4.1-0078D4" alt="MCP SDK">
   <img src="https://img.shields.io/badge/MCP%20spec-2026--07--28-0078D4" alt="MCP specification">
@@ -46,7 +46,7 @@ This repository is an **example for the community**. The arithmetic tools and th
 
 **Requirements**
 
-- Python 3.11, 3.12 or 3.13
+- Python 3.13, 3.14 or 3.15
 - A Microsoft Entra ID tenant where you can register an application
 
 ### 1. Configure Entra ID
@@ -390,7 +390,7 @@ mypy src tests
 
 - Coverage must stay at or above **90%**, lines and branches.
 - The tests do not sign in to Entra.
-- CI runs Python 3.11, 3.12 and 3.13 and audits dependencies with `pip-audit`.
+- CI runs Python 3.13, 3.14 and 3.15 and audits dependencies with `pip-audit`.
 
 ---
 

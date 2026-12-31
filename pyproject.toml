@@ -8,7 +8,7 @@ version = "0.1.1"
 description = "FastMCP server with Microsoft Entra ID authentication and App Role-based access control"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 authors = [{ name = "Thiago Rufino" }]
 keywords = ["mcp", "fastmcp", "azure", "entra-id", "oauth", "rbac"]
 classifiers = [
@@ -18,9 +18,9 @@ classifiers = [
     "License :: OSI Approved :: Apache Software License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Security",
     "Topic :: System :: Systems Administration :: Authentication/Directory",
 ]
@@ -69,7 +69,7 @@ packages = ["src/mcp_example"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py313"
 src = ["src", "tests"]
 extend-exclude = [".venv", "build", "dist"]
 
@@ -112,7 +112,7 @@ indent-style = "space"
 line-ending = "lf"
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.13"
 mypy_path = "src"
 files = ["src", "tests"]
 strict_optional = true
