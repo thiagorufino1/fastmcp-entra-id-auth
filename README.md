@@ -1,12 +1,14 @@
 # FastMCP with Microsoft Entra ID
 
-[![CI](https://github.com/thiagorufino1/fastmcp-entra-id-auth/actions/workflows/ci.yml/badge.svg)](https://github.com/thiagorufino1/fastmcp-entra-id-auth/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-0078D4)
-![FastMCP](https://img.shields.io/badge/FastMCP-4.2.12-0078D4)
-![MCP SDK](https://img.shields.io/badge/MCP%20SDK-2.4.1-0078D4)
-![MCP specification](https://img.shields.io/badge/MCP%20spec-2026--07--28-0078D4)
-![Microsoft Entra ID](https://img.shields.io/badge/Auth-Microsoft%20Entra%20ID-0078D4)
-[![License](https://img.shields.io/badge/License-Apache%202.0-0078D4)](LICENSE)
+<p align="center">
+  <a href="https://github.com/thiagorufino1/fastmcp-entra-id-auth/actions/workflows/ci.yml"><img src="https://github.com/thiagorufino1/fastmcp-entra-id-auth/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-0078D4" alt="Python">
+  <img src="https://img.shields.io/badge/FastMCP-4.2.12-0078D4" alt="FastMCP">
+  <img src="https://img.shields.io/badge/MCP%20SDK-2.4.1-0078D4" alt="MCP SDK">
+  <img src="https://img.shields.io/badge/MCP%20spec-2026--07--28-0078D4" alt="MCP specification">
+  <img src="https://img.shields.io/badge/Auth-Microsoft%20Entra%20ID-0078D4" alt="Microsoft Entra ID">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-0078D4" alt="License"></a>
+</p>
 
 This Python reference server shows how to authenticate Model Context Protocol (MCP) clients with **Microsoft Entra ID** using **FastMCP**, authorize individual tools with App Roles, and trace requests from the HTTP endpoint to tool execution.
 
