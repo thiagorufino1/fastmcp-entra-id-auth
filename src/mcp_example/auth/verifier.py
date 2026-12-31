@@ -1,4 +1,5 @@
 from contextlib import AsyncExitStack
+from urllib.parse import urlsplit
 
 from fastmcp.server.auth import RemoteAuthProvider
 from fastmcp.server.auth.providers.azure import AzureJWTVerifier
@@ -99,6 +100,15 @@ class RoleEnforcedJWTVerifier(AzureJWTVerifier):
         return access_token
 
 
+def _allowed_client_redirects(settings: Settings) -> list[str] | None:
+    """The optional list restricts clients. Without it, a published server accepts any of them."""
+    if settings.redirect_uris:
+        return list(settings.redirect_uris)
+    if urlsplit(settings.base_url).hostname in {"localhost", "127.0.0.1", "::1"}:
+        return list(_LOOPBACK_REDIRECTS)
+    return None
+
+
 def build_auth_provider(
     settings: Settings, *, resources: AsyncExitStack | None = None
 ) -> RemoteAuthProvider | AzureProvider:
@@ -123,7 +133,7 @@ def build_auth_provider(
             required_scopes=["access_as_user"],
             additional_authorize_scopes=["openid", "profile", "email"],
             jwt_signing_key=settings.oauth_jwt_signing_key,
-            allowed_client_redirect_uris=list(settings.redirect_uris or _LOOPBACK_REDIRECTS),
+            allowed_client_redirect_uris=_allowed_client_redirects(settings),
             client_registration_ttl_seconds=_CLIENT_REGISTRATION_TTL_SECONDS,
             client_storage=ObservedStore(
                 build_oauth_client_storage(

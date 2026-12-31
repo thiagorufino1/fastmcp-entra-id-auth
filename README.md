@@ -208,15 +208,15 @@ Each request goes through four stages:
 
 Both modes require a user, the `access_as_user` scope and an approved App Role.
 
-The implementation follows the official [FastMCP Azure (Microsoft Entra ID) integration](https://gofastmcp.com/integrations/azure): `AzureProvider` for `oauth`, and `AzureJWTVerifier` with `RemoteAuthProvider` for `jwt`. On top of it, the server enforces App Roles and restricts client callbacks.
+The implementation follows the official [FastMCP Azure (Microsoft Entra ID) integration](https://gofastmcp.com/integrations/azure): `AzureProvider` for `oauth`, and `AzureJWTVerifier` with `RemoteAuthProvider` for `jwt`. On top of it, the server enforces App Roles and can restrict client callbacks.
 
 ### OAuth proxy
 
 Set `AUTH_MODE=oauth` for clients that need browser sign-in.
 
 - Register the server callback (`/auth/callback`) in Entra.
-- List the allowed MCP client callbacks in `MCP_OAUTH_REDIRECT_URIS`.
-- Without that list, allowed only on localhost, just `http://localhost` and `http://127.0.0.1` callbacks are accepted.
+- `MCP_OAUTH_REDIRECT_URIS` is optional. Fill it to accept only the listed MCP client callbacks.
+- Without that list, a local server accepts only `http://localhost` and `http://127.0.0.1` callbacks, and a published server accepts any client. Users still approve each client on a consent screen.
 - Client registrations expire after 30 days.
 
 ```mermaid
@@ -293,7 +293,7 @@ All settings are environment variables. [.env.example](.env.example) describes e
 | `AUTH_MODE` | `oauth` (default) or `jwt` |
 | `AZURE_CLIENT_SECRET` | Required for `oauth` |
 | `FASTMCP_JWT_SIGNING_KEY` | Required for `oauth`. At least 32 characters |
-| `MCP_OAUTH_REDIRECT_URIS` | Comma-separated client callbacks. Required for a published `oauth` server |
+| `MCP_OAUTH_REDIRECT_URIS` | Optional. Comma-separated client callbacks to restrict which MCP clients can sign in |
 
 ### OAuth state storage
 
@@ -418,7 +418,7 @@ The image runs as a non-root user (UID 10001). Use `GET /health` for liveness an
 
 1. Set `MCP_BASE_URL` to the public HTTPS address.
 2. Register `<MCP_BASE_URL>/auth/callback` in Entra.
-3. List the client callbacks in `MCP_OAUTH_REDIRECT_URIS`.
+3. Optional: restrict which MCP clients can sign in with `MCP_OAUTH_REDIRECT_URIS`.
 4. Inject secrets from a secret manager.
 5. Terminate HTTPS in front of the server (your hosting platform or a reverse proxy). The server itself speaks HTTP and does not check it.
 6. If only your network should reach the server, restrict source IPs at the load balancer or firewall. The server does not filter by IP. Cloud-hosted MCP clients connect from outside your network.

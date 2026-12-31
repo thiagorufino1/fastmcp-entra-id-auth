@@ -50,7 +50,7 @@ def test_storage_key_must_differ_and_exist(oauth_env, monkeypatch):
         ({"AUTH_MODE": "basic"}, "AUTH_MODE"),
         ({"TRUST_PROXY_HEADERS": "maybe"}, "TRUST_PROXY_HEADERS"),
         ({"MCP_OAUTH_STORAGE_BACKEND": "dynamodb"}, "MCP_OAUTH_DYNAMODB_TABLE"),
-        ({"MCP_BASE_URL": "https://mcp.example.org"}, "MCP_OAUTH_REDIRECT_URIS"),
+        ({"MCP_OAUTH_REDIRECT_URIS": "https://*.example.org/cb"}, "MCP_OAUTH_REDIRECT_URIS"),
     ],
 )
 def test_incomplete_settings_fail(oauth_env, monkeypatch, values, message):

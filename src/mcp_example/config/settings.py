@@ -96,8 +96,8 @@ def load_settings() -> Settings:
         if backend == "dynamodb":
             table = _env("MCP_OAUTH_DYNAMODB_TABLE")
             region = _env("AWS_REGION")
-        if (not local and not redirects) or any("*" in v for v in redirects):
-            raise ValueError("Set exact MCP_OAUTH_REDIRECT_URIS for public OAuth")
+        if any("*" in v for v in redirects):
+            raise ValueError("MCP_OAUTH_REDIRECT_URIS does not accept wildcards")
 
     tenant = _env("AZURE_TENANT_ID")
     client_id = _env("AZURE_CLIENT_ID")

@@ -30,6 +30,17 @@ def test_local_oauth_only_registers_loopback_redirects(oauth_env):
         assert _register(client, "http://localhost:53111/cb").status_code == 201
 
 
+@pytest.mark.parametrize(
+    ("listed", "other_client"), [("", 201), ("https://vscode.dev/redirect", 400)]
+)
+def test_published_redirect_list_is_optional(oauth_env, monkeypatch, listed, other_client):
+    monkeypatch.setenv("MCP_BASE_URL", "https://mcp.example.org")
+    monkeypatch.setenv("MCP_OAUTH_REDIRECT_URIS", listed)
+    with TestClient(create_http_app(), base_url=load_settings().base_url) as client:
+        assert _register(client, "https://vscode.dev/redirect").status_code == 201
+        assert _register(client, "https://client.example.com/cb").status_code == other_client
+
+
 def test_dynamic_client_registrations_expire(oauth_env):
     assert create_mcp().auth._client_registration_ttl_seconds == 30 * 24 * 3600
 
